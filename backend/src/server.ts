@@ -29,6 +29,7 @@ import { handler as impostazioniHandler } from './handlers/impostazioni.js';
 import { handler as adminHandler } from './handlers/admin.js';
 import { handler as ricaricheHandler } from './handlers/ricariche.js';
 import { handler as authHandler } from './handlers/auth.js';
+import { handler as anniHandler } from './handlers/anni.js';
 import { versioneInEsecuzione } from './handlers/version.js';
 import { moduloAttivo, type Modulo } from './util/moduli.js';
 import { modalitaRicarica } from './util/ricariche.js';
@@ -81,6 +82,11 @@ const ROUTES: Array<{
   { pattern: /^\/api\/documenti\/([^/]+)$/,          handler: documentiHandler, param: 'id',  modulo: 'ricevute' },
   { pattern: /^\/api\/documenti$/,                    handler: documentiHandler, param: null, modulo: 'ricevute' },
   { pattern: /^\/api\/impostazioni$/,                handler: impostazioniHandler, param: null },
+  // Anni e loro chiusura (spec 015). Le due azioni hanno un segmento proprio
+  // dopo l'anno, quindi l'ordine fra queste righe non conta.
+  { pattern: /^\/api\/anni\/([^/]+)\/verifica-chiusura$/, handler: anniHandler, param: 'anno' },
+  { pattern: /^\/api\/anni\/([^/]+)\/chiusura$/,  handler: anniHandler,      param: 'anno' },
+  { pattern: /^\/api\/anni$/,                       handler: anniHandler,      param: null },
   { pattern: /^\/api\/admin\/associa-viewer\/([^/]+)$/, handler: adminHandler,   param: 'socioId' },
   { pattern: /^\/api\/admin/,                          handler: adminHandler,   param: null },
 ];

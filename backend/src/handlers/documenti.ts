@@ -31,6 +31,7 @@ import {
 import { getSocioByViewerId } from '../service/soci.service.js';
 import { corpoJson } from '../util/corpo.js';
 import { intParam } from '../util/paginazione.js';
+import { leggiAnno } from '../util/anno.js';
 
 const TIPI_VOCE: TipoVoce[] = ['ricarica', 'tesseramento', 'incontro'];
 
@@ -144,10 +145,13 @@ export const handler = async (
         socioId: qs?.socio_id,
         da: qs?.da,
         a: qs?.a,
+        anno: leggiAnno(qs?.anno),
         // Solo il valore esatto "1", come per gli altri interruttori di
         // elenco: un parametro scritto in altro modo non deve cambiare ciò
         // che si vede senza che nessuno l'abbia chiesto.
         includiEmesse: qs?.includi_emesse === '1',
+        // Sospesi degli anni precedenti in testa (spec 015, R7-bis).
+        sospesiInTesta: qs?.sospesi_in_testa === '1',
         limit: intParam(qs?.limit),
         offset: intParam(qs?.offset),
       };
@@ -188,6 +192,7 @@ export const handler = async (
         socioId: qs?.socio_id,
         da: qs?.da,
         a: qs?.a,
+        anno: leggiAnno(qs?.anno),
         limit: intParam(qs?.limit),
         offset: intParam(qs?.offset),
       };

@@ -9,6 +9,7 @@ import Avviso from '../components/Avviso';
 import { euro } from '../utils/formato';
 import SocioSelect from '../components/SocioSelect';
 import CardCollassabile from '../components/CardCollassabile';
+import CardAnni from '../components/CardAnni';
 import Modal from '../components/Modal';
 import { theme } from '../theme';
 import { config } from '../config';
@@ -762,6 +763,9 @@ export default function ImpostazioniPage() {
           </TableScroll>
         )}
       </CardCollassabile>
+
+      {/* Anni e loro chiusura (spec 015) */}
+      <CardAnni />
 
       {/* Soci senza utente associato */}
       <CardCollassabile

@@ -39,6 +39,11 @@ subito.
 Rimuovere qualcosa si fa quindi in **due release**: nella prima il codice
 smette di usare la colonna, in una successiva una migrazione la elimina.
 
+Unica eccezione finora, dichiarata nella spec 015: `006_storico_per_anno.sql`
+elimina l'indice `idx_incontro_data` nella stessa release che crea
+`idx_incontro_data_creato`, di cui è un prefisso. Un indice non è un contratto
+con il codice: la release precedente funziona identica sull'indice nuovo.
+
 ## Locale
 
 Si applicano da sé: `docker compose up -d` avvia anche il servizio

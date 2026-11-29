@@ -13,6 +13,12 @@ interface DateRangeFilterProps {
   to: string;
   onFromChange: (value: string) => void;
   onToChange: (value: string) => void;
+  /**
+   * Testo mostrato a filtro vuoto, per dire che cosa si vede senza date: gli
+   * elenchi che senza intervallo restano sull'anno in corso (spec 015) lo
+   * usano, altrimenti le righe degli anni prima sembrerebbero sparite.
+   */
+  nota?: string;
 }
 
 /**
@@ -23,7 +29,7 @@ interface DateRangeFilterProps {
  * selettore nativo impedisce così di comporre un intervallo rovesciato, che
  * altrimenti svuoterebbe la tabella senza spiegare perché.
  */
-export default function DateRangeFilter({ from, to, onFromChange, onToChange }: DateRangeFilterProps) {
+export default function DateRangeFilter({ from, to, onFromChange, onToChange, nota }: DateRangeFilterProps) {
   const attivo = !!(from || to);
 
   return (
@@ -50,6 +56,7 @@ export default function DateRangeFilter({ from, to, onFromChange, onToChange }: 
       </label>
       {/* Visibile solo a filtro attivo: un bottone sempre presente ma inerte
           suggerirebbe che ci sia qualcosa da azzerare anche quando non c'è. */}
+      {!attivo && nota && <span style={styles.nota}>{nota}</span>}
       {attivo && (
         <button
           type='button'
@@ -103,6 +110,7 @@ const styles: Record<string, React.CSSProperties> = {
     background: '#fff',
     color: '#333',
   },
+  nota: { fontSize: 12, color: '#777' },
   reset: {
     background: 'transparent',
     border: 'none',

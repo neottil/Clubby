@@ -68,17 +68,19 @@ else
   # Emette una ricevuta VERA su una voce: numero dal contatore, PDF prodotto dal
   # codice dell'applicazione, riga in "documento" e aggancio della voce.
   # Parametri: tipo della voce, suo id, socio, data della voce, importo,
-  # descrizione della riga di dettaglio, causale.
+  # descrizione della riga di dettaglio, causale e, facoltativa, la data della
+  # ricevuta (YYYY-MM-DD, default oggi): l'anno di numerazione è il suo. Serve
+  # a 09-storico-per-anno.sh per le ricevute degli anni passati.
   # ATTENZIONE: descrizione e causale finiscono in letterali SQL fra apici
   # singoli, quindi non devono contenere apostrofi.
   emetti_ricevuta() {
     local tipo="$1" riferimento="$2" socio_id="$3" data_voce="$4" importo="$5" \
-          descrizione="$6" causale="$7"
+          descrizione="$6" causale="$7" data_ricevuta="${8:-}"
     local intestatario anno oggi numero pdf_b64 doc_id
 
     intestatario=$(psql_scalar "SELECT nome || ' ' || cognome FROM socio WHERE id = '$socio_id';")
-    anno=$(date +%Y)
-    oggi=$(date +%F)
+    oggi="${data_ricevuta:-$(date +%F)}"
+    anno="${oggi%%-*}"
     # psql_scalar e non psql_righe: su un INSERT ... RETURNING psql stampa
     # anche il tag del comando ("INSERT 0 1") su una riga a parte, e prendere
     # tutto l output infilerebbe quel testo dentro la query successiva.
@@ -138,7 +140,7 @@ else
     doc_id=$(psql_scalar "
       INSERT INTO documento (anno, numero, data_documento, socio_id, intestatario, causale,
                              importo, importo_lettere, nome_file, contenuto)
-      VALUES ($anno, $numero, CURRENT_DATE, '$socio_id', '$intestatario',
+      VALUES ($anno, $numero, '$oggi', '$socio_id', '$intestatario',
               '$causale', $importo, 'dimostrativa',
               'ricevuta_${anno}_${numero}.pdf', decode('$pdf_b64', 'base64'))
       RETURNING id;")

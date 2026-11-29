@@ -60,11 +60,20 @@ ricostruibile. Il blocco vale per l'intera riga e non per il solo costo: spostar
 l'incontro dal periodo in cui è stato conteggiato, che è lo stesso danno per un'altra via. Per correggere un
 errore contattare l'amministratore. Lo switch parte
 spento per l'admin, che apre la pagina per sapere che cosa resta da fare, e acceso nella pagina Resoconto
-dell'istruttore, che la apre per consultare il proprio lavoro.
+dell'istruttore, che la apre per consultare il proprio lavoro. In entrambi i casi, senza date, gli incontri ancora da rendicontare degli anni
+precedenti stanno in cima alla lista, dal più vecchio (spec 015).
 
 Solo l'admin rendiconta: un istruttore vede lo stato dei propri incontri ma non lo decide. Altrove — nella
 pagina Incontri, e per il socio — la rendicontazione non compare e non nasconde nulla: riguarda il compenso
 dell'istruttore, non lo storico di chi ha partecipato.
+
+## Anni chiusi
+
+Chiudere un anno è dell'admin, dalla card **Anni** di Impostazioni, e solo per un anno passato in cui non resta
+niente da fare: nessun incontro con istruttore da rendicontare e, a modulo ricevute attivo, nessuna voce da
+registrare. Da quel momento nessun ruolo, admin compreso, crea, modifica, elimina o rendiconta un incontro di
+quell'anno, né registra ricariche, rinnovi o ricevute datati in quell'anno: il backend risponde 409, e
+l'interfaccia non propone i pulsanti. La lettura resta identica per tutti. La chiusura è definitiva (spec 015).
 
 Filtri, ordinamento e totali sono calcolati dal database sull'intero risultato filtrato: gli elenchi arrivano a
 blocchi, e un calcolo nel browser sulle sole righe caricate darebbe numeri falsi.

@@ -42,6 +42,7 @@ import { euro, dataIso, oggiIso } from '../utils/formato';
 import { ui } from '../styles/ui';
 import { useSelezione } from '../hooks/useSelezione';
 import { messaggioErrore } from '../utils/errori';
+import { useAnni, annoCorrente, notaAnnoCorrente } from '../hooks/useAnni';
 
 const VOCI: Record<VoceDocumento['tipo'], { etichetta: string; colore: string; sfondo: string }> = {
   ricarica:     { etichetta: 'Ricarica voucher', colore: '#1d4ed8', sfondo: '#eff6ff' },
@@ -89,7 +90,12 @@ export default function RicevutePage() {
             resetLabel='Tutti i soci'
           />
         </div>
-        <DateRangeFilter from={dataDa} to={dataA} onFromChange={setDataDa} onToChange={setDataA} />
+        {/* La nota solo sulle emesse: Crea ricevuta è una vista "da fare" e
+            senza date mostra tutto ciò che resta da registrare (spec 015). */}
+        <DateRangeFilter
+          from={dataDa} to={dataA} onFromChange={setDataDa} onToChange={setDataA}
+          nota={scheda === 'emesse' ? notaAnnoCorrente() : undefined}
+        />
       </div>
 
       <Tabs
@@ -135,6 +141,10 @@ interface SchedaVociProps {
 }
 
 function SchedaVoci({ api, soci, socioId, da, a }: SchedaVociProps) {
+  // Niente anno nelle richieste (spec 015, R7): qui serve tutto ciò che resta
+  // da registrare, di qualsiasi anno. Le voci di un anno chiuso non si
+  // scelgono, perché l'emissione risponderebbe 409.
+  const { inAnnoChiuso } = useAnni();
   const [voci, setVoci]                   = useState<VoceDocumento[]>([]);
   const [total, setTotal]                 = useState(0);
   const [totaleImporto, setTotaleImporto] = useState(0);
@@ -163,6 +173,9 @@ function SchedaVoci({ api, soci, socioId, da, a }: SchedaVociProps) {
     da,
     a,
     includi_emesse: (mostraEmesse ? '1' : undefined) as '1' | undefined,
+    // Le voci da registrare degli anni precedenti in cima (spec 015, R7-bis);
+    // con un intervallo si guarda solo quello.
+    sospesi_in_testa: (da || a ? undefined : '1') as '1' | undefined,
     limit: DIMENSIONE_PAGINA,
   });
 
@@ -208,8 +221,8 @@ function SchedaVoci({ api, soci, socioId, da, a }: SchedaVociProps) {
   // diverse, e due voci di tipo diverso possono in teoria avere lo stesso id.
   const chiaveVoce = (v: VoceDocumento) => `${v.tipo}:${v.id}`;
   const selezionabili = useMemo(
-    () => voci.filter(v => !v.emessa_il).map(chiaveVoce),
-    [voci],
+    () => voci.filter(v => !v.emessa_il && !inAnnoChiuso(v.data)).map(chiaveVoce),
+    [voci, inAnnoChiuso],
   );
   const selezione = useSelezione(selezionabili, JSON.stringify([socioId, da, a, mostraEmesse]));
 
@@ -346,9 +359,11 @@ function SchedaVoci({ api, soci, socioId, da, a }: SchedaVociProps) {
                       <input
                         type='checkbox'
                         checked={!!v.emessa_il || selezione.contiene(chiaveVoce(v))}
-                        disabled={!!v.emessa_il}
+                        disabled={!!v.emessa_il || inAnnoChiuso(v.data)}
                         onChange={() => selezione.inverti(chiaveVoce(v))}
-                        title={v.emessa_il ? 'Documento già emesso: non si può annullare' : undefined}
+                        title={v.emessa_il
+                          ? 'Documento già emesso: non si può annullare'
+                          : inAnnoChiuso(v.data) ? 'Anno chiuso: non si registra più' : undefined}
                         aria-label={`Seleziona ${VOCI[v.tipo].etichetta} di ${v.cognome} ${v.nome} del ${dataIso(v.data)}`}
                       />
                     </td>
@@ -491,6 +506,8 @@ function ModaleRicevutaLibera({ api, onChiudi, onEmessa }: {
   onEmessa: (messaggio: string) => void;
 }) {
   const oggi = oggiIso();
+  // Le righe non propongono date di un anno chiuso (spec 015, R17).
+  const { primaDataAperta } = useAnni();
   const prossimaChiave = useRef(1);
   const rigaVuota = (): RigaForm => ({ chiave: prossimaChiave.current++, data: oggi, descrizione: '', importo: '' });
 
@@ -654,6 +671,7 @@ function ModaleRicevutaLibera({ api, onChiudi, onEmessa }: {
                   type='date'
                   style={{ ...styles.input, ...styles.rigaData }}
                   value={r.data}
+                  min={primaDataAperta}
                   max={oggi}
                   onChange={e => aggiorna(r.chiave, 'data', e.target.value)}
                   aria-label={`Data della riga ${i + 1}`}
@@ -722,6 +740,8 @@ function SchedaDocumenti({ api, socioId, da, a }: { api: Api; socioId: string; d
     socio_id: socioId || undefined,
     da,
     a,
+    // Senza intervallo, le ricevute dell'anno in corso (spec 015, R6).
+    anno: da || a ? undefined : annoCorrente(),
     limit: DIMENSIONE_PAGINA,
   });
 

@@ -1,0 +1,21 @@
+meta {
+  name: Verifica chiusura anno
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{base_url}}/api/anni/2025/verifica-chiusura
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token_admin}}
+}
+
+docs {
+  Solo admin, sola lettura (spec 015). { anno, chiudibile,
+  incontri_da_rendicontare: { totale, righe }, voci_da_registrare?: { totale, righe } }.
+  Le voci solo a modulo ricevute attivo.
+}

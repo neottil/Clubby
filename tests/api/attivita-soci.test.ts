@@ -9,7 +9,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { api } from './helpers.ts';
 import { usaAmbiente } from './ambiente.ts';
-import { creaAccount, creaAdmin, creaAttivita, creaIstruttore, creaSocio, email } from './fabbrica.ts';
+import { creaAccount, creaAdmin, creaAttivita, creaIncontro, creaIstruttore, creaSocio, creaTesseramento, email } from './fabbrica.ts';
 
 usaAmbiente();
 
@@ -96,6 +96,39 @@ describe('Attività e soci', () => {
       assert.equal(r.status, 200);
       assert.equal(r.body.length, 1);
       assert.equal(r.body[0].email, email('socio1'));
+    });
+  });
+  describe('eliminazione del socio (spec 015)', () => {
+    it('un socio con incontri, movimenti o tesseramenti non si elimina', async () => {
+      const admin = await creaAdmin();
+      const educazione = await creaAttivita(admin, 'educazione');
+
+      // Un incontro, nemmeno rendicontato né in una ricevuta.
+      const conIncontro = (await creaSocio(admin, 'conIncontro')).id;
+      await creaIncontro(admin, { socio: conIncontro, attivita: educazione, istruttore: admin });
+      // Un solo movimento: la ricarica con cui nasce il voucher.
+      const conRicarica = (await creaSocio(admin, 'conRicarica', { ricarica: 50 })).id;
+      // Un tesseramento.
+      const conTessera = (await creaSocio(admin, 'conTessera')).id;
+      await creaTesseramento(admin, conTessera, 'T-1');
+
+      for (const [socio, motivo] of [[conIncontro, /incontro/], [conRicarica, /movimento/], [conTessera, /tesseramento/]] as const) {
+        const r = await api(admin, 'DELETE', `/api/soci/${socio}`);
+        assert.equal(r.status, 400, JSON.stringify(r.body));
+        assert.match(r.body.error, motivo);
+        assert.equal((await api(admin, 'GET', `/api/soci/${socio}`)).status, 200, 'la scheda resta');
+      }
+    });
+
+    it('un socio senza storico si elimina, voucher vuoto compreso', async () => {
+      const admin = await creaAdmin();
+      const senzaNiente = (await creaSocio(admin, 'senzaNiente')).id;
+      const voucherVuoto = (await creaSocio(admin, 'voucherVuoto', { saldoIniziale: 0 })).id;
+      for (const socio of [senzaNiente, voucherVuoto]) {
+        const r = await api(admin, 'DELETE', `/api/soci/${socio}`);
+        assert.equal(r.status, 204, JSON.stringify(r.body));
+        assert.equal((await api(admin, 'GET', `/api/soci/${socio}`)).status, 404);
+      }
     });
   });
 });

@@ -3,6 +3,7 @@ import { limiteEOffset, direzione } from '../util/paginazione.js';
 import { condizioniRicerca } from '../util/ricerca.js';
 import { NotFoundError, BadRequestError } from '../middleware/auth.js';
 import { getSocioById } from './soci.service.js';
+import { annoAperto } from './anni.service.js';
 
 export interface Voucher {
   id: string;
@@ -406,8 +407,17 @@ function tipoMovimento(input: CreateMovimentoInput): TipoMovimento {
 export async function createMovimento(
   voucherId: string,
   input: CreateMovimentoInput,
-  q: QueryFn = query
+  q?: QueryFn
 ): Promise<MovimentoVoucher> {
+  // Fuori da una transazione se ne apre una: il controllo sull'anno chiuso
+  // (spec 015) tiene il suo lock fino all'inserimento.
+  if (!q) return withTransaction(tx => createMovimento(voucherId, input, tx));
+
+  // Un movimento datato in un anno chiuso non si registra. Senza data è oggi,
+  // che non è mai in un anno chiuso. Gli addebiti di un incontro arrivano qui
+  // con la data dell'incontro, già controllata da chi lo crea.
+  await annoAperto(input.data_movimento, q);
+
   // Solo il controllo di esistenza: un voucher inventato tornerebbe altrimenti
   // dalla foreign key con un errore del driver.
   await getVoucherById(voucherId, q);

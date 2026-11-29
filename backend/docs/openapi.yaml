@@ -72,6 +72,8 @@ tags:
       dell'ambiente vale `true`; altrove rispondono `404` come un percorso inesistente,
       qualunque sia il ruolo di chi chiama.
   - name: Impostazioni
+  - name: Anni
+    description: Anni con dati e loro chiusura (spec 015)
   - name: Amministrazione
     description: |
       Gli endpoint sugli account sono inoltrati all'authorizer con il token dell'admin
@@ -279,10 +281,15 @@ paths:
     delete:
       tags: [Soci]
       summary: Elimina un socio
-      description: Solo admin. Elimina anche incontri, voucher e tesseramenti del socio.
+      description: |
+        Solo admin. Si elimina solo una scheda senza storico, voucher vuoto compreso:
+        un socio con almeno un incontro, un movimento sul voucher o un tesseramento, di
+        qualsiasi anno, risponde 400 con quanti ne ha (spec 015).
       responses:
         '204':
           description: Socio eliminato
+        '400':
+          $ref: '#/components/responses/RichiestaNonValida'
         '401':
           $ref: '#/components/responses/NonAutenticato'
         '403':
@@ -538,6 +545,18 @@ paths:
             format: uuid
         - $ref: '#/components/parameters/Da'
         - $ref: '#/components/parameters/A'
+        - $ref: '#/components/parameters/Anno'
+        - name: sospesi_in_testa
+          in: query
+          description: |
+            '1' mette in testa i sospesi degli anni precedenti all'anno di riferimento
+            (`anno`, o l'anno in corso), dal più vecchio; sotto, il resto con
+            l'ordinamento scelto (spec 015, R7-bis). Sospesi = incontri con istruttore
+            non rendicontati.
+            Con `anno` sono anche compresi nell'elenco.
+          schema:
+            type: string
+            enum: ['1']
         - name: sort
           in: query
           schema:
@@ -599,6 +618,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Errore'
+        '409':
+          $ref: '#/components/responses/AnnoChiuso'
 
   /api/incontri/{id}:
     parameters:
@@ -651,6 +672,8 @@ paths:
           $ref: '#/components/responses/AccessoNegato'
         '404':
           $ref: '#/components/responses/NonTrovato'
+        '409':
+          $ref: '#/components/responses/AnnoChiuso'
     delete:
       tags: [Incontri]
       summary: Elimina un incontro
@@ -664,6 +687,8 @@ paths:
           $ref: '#/components/responses/AccessoNegato'
         '404':
           $ref: '#/components/responses/NonTrovato'
+        '409':
+          $ref: '#/components/responses/AnnoChiuso'
 
   # ---------------------------------------------------------------------------
   /api/voucher:
@@ -834,6 +859,8 @@ paths:
           $ref: '#/components/responses/AccessoNegato'
         '404':
           $ref: '#/components/responses/NonTrovato'
+        '409':
+          $ref: '#/components/responses/AnnoChiuso'
 
   /api/ricarica-tagli:
     get:
@@ -1043,7 +1070,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/Errore'
         '409':
-          $ref: '#/components/responses/Conflitto'
+          description: Numero di tessera già in uso, oppure `data_rinnovo` in un anno chiuso (spec 015)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errore'
 
   /api/tesseramenti/rinnovi/{id}:
     parameters:
@@ -1090,7 +1121,11 @@ paths:
         '404':
           $ref: '#/components/responses/NonTrovato'
         '409':
-          $ref: '#/components/responses/Conflitto'
+          description: Numero di tessera già in uso, oppure rinnovo datato in un anno chiuso (spec 015)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errore'
 
   /api/tesseramenti/{socioId}:
     parameters:
@@ -1153,6 +1188,16 @@ paths:
             enum: ['1']
         - $ref: '#/components/parameters/Da'
         - $ref: '#/components/parameters/A'
+        - $ref: '#/components/parameters/Anno'
+        - name: sospesi_in_testa
+          in: query
+          description: |
+            '1' mette in testa i sospesi degli anni precedenti all'anno di riferimento
+            (`anno`, o l'anno in corso), dalla più vecchia; sotto, il resto con
+            l'ordine di sempre (spec 015, R7-bis). Sospese = voci non ancora in ricevuta.
+          schema:
+            type: string
+            enum: ['1']
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Offset'
       responses:
@@ -1204,6 +1249,8 @@ paths:
           $ref: '#/components/responses/NonAutenticato'
         '403':
           $ref: '#/components/responses/AccessoNegato'
+        '409':
+          $ref: '#/components/responses/AnnoChiuso'
 
   # ---------------------------------------------------------------------------
   /api/documenti:
@@ -1224,6 +1271,7 @@ paths:
             format: uuid
         - $ref: '#/components/parameters/Da'
         - $ref: '#/components/parameters/A'
+        - $ref: '#/components/parameters/Anno'
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Offset'
       responses:
@@ -1269,8 +1317,9 @@ paths:
           $ref: '#/components/responses/AccessoNegato'
         '409':
           description: |
-            Una delle voci selezionate è stata documentata nel frattempo. L'importo non
-            sarebbe più quello visto in anteprima, quindi non viene emesso niente.
+            Una delle voci selezionate è stata documentata nel frattempo (l'importo non
+            sarebbe più quello visto in anteprima), oppure una voce o una riga è datata in
+            un anno chiuso (spec 015). In entrambi i casi non viene emesso niente.
           content:
             application/json:
               schema:
@@ -1352,6 +1401,89 @@ paths:
           $ref: '#/components/responses/NonAutenticato'
         '403':
           $ref: '#/components/responses/AccessoNegato'
+
+  # ---------------------------------------------------------------------------
+  /api/anni:
+    get:
+      tags: [Anni]
+      summary: Anni con dati e loro stato di chiusura
+      description: |
+        Ogni ruolo autenticato. Dal primo anno con dati all'anno in corso, dal più
+        recente. Il frontend lo usa per non proporre modifiche sulle righe degli anni
+        chiusi (spec 015).
+      responses:
+        '200':
+          description: Anni
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Anno'
+        '401':
+          $ref: '#/components/responses/NonAutenticato'
+
+  /api/anni/{anno}/verifica-chiusura:
+    parameters:
+      - $ref: '#/components/parameters/AnnoPath'
+    get:
+      tags: [Anni]
+      summary: Ciò che impedisce di chiudere un anno
+      description: |
+        Solo admin, sola lettura. Gli incontri con istruttore non ancora rendicontati
+        e, a modulo ricevute attivo, le voci non ancora registrate, datati nell'anno.
+        Al più 200 righe per elenco; `totale` dice quante sono.
+      responses:
+        '200':
+          description: Esito della verifica
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerificaChiusura'
+        '400':
+          $ref: '#/components/responses/RichiestaNonValida'
+        '401':
+          $ref: '#/components/responses/NonAutenticato'
+        '403':
+          $ref: '#/components/responses/AccessoNegato'
+
+  /api/anni/{anno}/chiusura:
+    parameters:
+      - $ref: '#/components/parameters/AnnoPath'
+    post:
+      tags: [Anni]
+      summary: Chiude un anno
+      description: |
+        Solo admin. Solo un anno precedente a quello in corso. Rifà la verifica nella
+        stessa transazione; da quel momento le scritture datate nell'anno rispondono
+        409. Definitiva: non esiste una rotta di riapertura.
+      responses:
+        '201':
+          description: Anno chiuso
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnnoChiuso'
+        '400':
+          $ref: '#/components/responses/RichiestaNonValida'
+        '401':
+          $ref: '#/components/responses/NonAutenticato'
+        '403':
+          $ref: '#/components/responses/AccessoNegato'
+        '409':
+          description: |
+            Anno in corso o futuro, anno già chiuso, oppure resta qualcosa da fare: in
+            quest'ultimo caso `dettagli` contiene la verifica.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                  dettagli:
+                    $ref: '#/components/schemas/VerificaChiusura'
 
   # ---------------------------------------------------------------------------
   /api/admin/users:
@@ -1609,6 +1741,24 @@ components:
       schema:
         type: string
         format: date
+    Anno:
+      name: anno
+      in: query
+      description: |
+        Anno solare (2000-2100), in AND con `da`/`a` (spec 015). Senza, tutto lo storico.
+        Il frontend lo manda uguale all'anno in corso quando il filtro da/a è vuoto.
+      schema:
+        type: integer
+        minimum: 2000
+        maximum: 2100
+    AnnoPath:
+      name: anno
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 2000
+        maximum: 2100
     Limit:
       name: limit
       in: query
@@ -1687,6 +1837,14 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/Errore'
+    AnnoChiuso:
+      description: La data (vecchia o nuova) cade in un anno chiuso (spec 015)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Errore'
+          example:
+            error: 'Il 2025 è chiuso: i suoi dati non si modificano più'
     AuthorizerIrraggiungibile:
       description: Il servizio di autenticazione non risponde
       content:
@@ -2535,6 +2693,65 @@ components:
             Piè di pagina delle ricevute, tipicamente la clausola sull'esenzione
             dall'imposta di bollo.
 
+    Anno:
+      type: object
+      required: [anno, chiuso]
+      properties:
+        anno:
+          type: integer
+        chiuso:
+          type: boolean
+        chiuso_il:
+          type: string
+          format: date-time
+          description: Solo per un anno chiuso
+    AnnoChiuso:
+      type: object
+      properties:
+        anno:
+          type: integer
+        chiuso_il:
+          type: string
+          format: date-time
+        chiuso_da:
+          type: string
+          nullable: true
+          description: Id dell'admin che ha chiuso
+    VerificaChiusura:
+      type: object
+      required: [anno, chiudibile, incontri_da_rendicontare]
+      properties:
+        anno:
+          type: integer
+        chiudibile:
+          type: boolean
+        incontri_da_rendicontare:
+          type: object
+          properties:
+            totale:
+              type: integer
+            righe:
+              type: array
+              items:
+                type: object
+                properties:
+                  id: { type: string, format: uuid }
+                  data_incontro: { type: string, format: date }
+                  istruttore_id: { type: string }
+                  costo: { type: number }
+                  nome: { type: string }
+                  cognome: { type: string }
+                  attivita: { type: string }
+        voci_da_registrare:
+          description: Assente a modulo ricevute spento
+          type: object
+          properties:
+            totale:
+              type: integer
+            righe:
+              type: array
+              items:
+                $ref: '#/components/schemas/VoceDocumento'
     UtenteAmministrabile:
       type: object
       required: [id, email, ruolo, admin, attivo, cambio_password_richiesto, ultimo_accesso, created_at, socio_id, nome, cognome, telefono]

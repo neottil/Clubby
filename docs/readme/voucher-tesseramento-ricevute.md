@@ -42,6 +42,11 @@ importato, che non è un incasso.
 La pagina ha due schede, sugli stessi filtri: **Crea ricevuta**, con le voci ancora da documentare, e
 **Ricevute emesse**, con lo storico dei PDF prodotti.
 
+Senza date, **Ricevute emesse** mostra le ricevute dell'anno in corso (anno di numerazione); con un
+intervallo lo segue in qualsiasi anno. **Crea ricevuta** invece non guarda l'anno: mostra tutto ciò che
+resta da registrare, così a gennaio una ricarica di dicembre senza ricevuta non sparisce (spec 015), e
+quello degli anni precedenti sta in cima alla lista, dal più vecchio.
+
 Accanto alle voci c'è la **ricevuta libera**, per chi non è socio: vedi [sotto](#ricevute-libere).
 
 ## Ricevute in PDF
@@ -118,8 +123,8 @@ azzera, perché resterebbe viva su righe non più a video.
 
 L'emissione **non si annulla**, e per lo stesso motivo una voce già documentata **non si può né modificare
 né eliminare**: né direttamente (un incontro registrato non si cancella e non cambia di costo) né per via
-traversa (un socio con voci registrate o incontri rendicontati non si elimina, perché cancellarlo se li
-porterebbe dietro in cascata). Una ricevuta emessa deve continuare a riferire qualcosa che esiste, e che
+traversa (un socio con incontri, movimenti o tesseramenti, di qualsiasi anno, non si elimina, perché
+cancellarlo se li porterebbe dietro in cascata). Una ricevuta emessa deve continuare a riferire qualcosa che esiste, e che
 non è cambiato sotto.
 
 Sotto, la relazione è registrata in `documento_emesso_voce`, che lega una voce al documento che la
@@ -129,6 +134,15 @@ l'applicazione producesse i PDF (migrazione 003), dove un database le avesse gi�
 e nient'altro, e la colonna Ricevuta resta vuota. La relazione è polimorfica, perché le voci vengono da tre tabelle diverse: è il
 motivo per cui non può esserci un vincolo di integrità verso l'origine, e quindi il motivo per cui
 l'eliminazione va impedita a monte.
+
+## Anni chiusi
+
+Un anno passato si chiude dalla card **Anni** di Impostazioni, quando non resta niente da registrare né
+da rendicontare (spec 015). Da quel momento non si emette più una ricevuta che comprenda una voce
+datata in quell'anno, né una ricevuta libera con una riga di quell'anno, e non si registrano ricariche
+o rinnovi con una data di quell'anno: il backend risponde 409. Le ricevute già emesse si riaprono come
+prima, e il saldo del voucher resta la somma di tutti i movimenti. Il numero di tessera di un rinnovo
+di un anno chiuso non si corregge più.
 
 ## Ricariche con valore extra
 

@@ -38,3 +38,6 @@ SEED_DIR="$SCRIPT_DIR/seed"
 . "$SEED_DIR/06-chiusure.sh"
 . "$SEED_DIR/07-ricevuta-dimostrativa.sh"
 . "$SEED_DIR/08-riepilogo.sh"
+# Dopo il riepilogo perché ne stampa uno suo: date assolute su due anni
+# passati, uno chiuso (spec 015).
+. "$SEED_DIR/09-storico-per-anno.sh"

@@ -5,6 +5,8 @@ import { NotFoundError, BadRequestError } from '../middleware/auth.js';
 import { getSocioById } from './soci.service.js';
 import { getAttivitaById } from './attivita.service.js';
 import { voceGiaEmessa } from './documenti/voci.service.js';
+import { annoAperto, anniAperti } from './anni.service.js';
+import { annoCorrente, estremiAnno } from '../util/anno.js';
 import {
   getVoucherBySocioId,
   createMovimento,
@@ -114,6 +116,11 @@ export interface ListIncontriOptions {
   da?: string;
   a?: string;
   /**
+   * Solo gli incontri di quest'anno, in AND con da/a (spec 015). Il frontend
+   * lo manda quando da/a sono vuoti: il default "anno in corso" è suo.
+   */
+  anno?: number;
+  /**
    * Restringe l'elenco agli incontri ANCORA da rendicontare.
    *
    * Non è il default, di proposito: la rendicontazione riguarda il compenso
@@ -123,6 +130,15 @@ export interface ListIncontriOptions {
    * sta effettivamente rendicontando, cioè da Resoconti.
    */
   soloDaRendicontare?: boolean;
+  /**
+   * Sospesi degli anni precedenti in testa (spec 015, R7-bis): gli incontri
+   * con istruttore non ancora rendicontati, datati prima dell'anno di
+   * riferimento (`anno`, o l'anno in corso), vengono prima di tutto il resto.
+   * Con `anno` sono anche compresi nell'elenco, che altrimenti li escluderebbe:
+   * un sospeso dell'anno scorso non deve sparire a gennaio. Lo chiede solo
+   * chi rendiconta (Resoconti), come `soloDaRendicontare`.
+   */
+  sospesiInTesta?: boolean;
   /**
    * Porta anche la ricevuta di ogni incontro (id, anno, numero).
    *
@@ -236,6 +252,20 @@ export async function listIncontri(options: ListIncontriOptions = {}): Promise<P
     where.push('i.data_incontro <= CAST(:a AS DATE)');
     params.a = options.a;
   }
+  // Un sospeso di un anno precedente: stessa definizione della verifica di
+  // chiusura (anni.service.ts), che è ciò che quell'anno aspetta ancora.
+  const sospesoPrecedente =
+    'i.rendicontato_il IS NULL AND i.istruttore_id IS NOT NULL AND i.data_incontro < CAST(:inizioAnno AS DATE)';
+  if (options.sospesiInTesta) {
+    params.inizioAnno = estremiAnno(options.anno ?? annoCorrente()).da;
+  }
+  if (options.anno !== undefined) {
+    const { da, a } = estremiAnno(options.anno);
+    const nellAnno = 'i.data_incontro >= CAST(:annoDa AS DATE) AND i.data_incontro <= CAST(:annoA AS DATE)';
+    where.push(options.sospesiInTesta ? `((${nellAnno}) OR (${sospesoPrecedente}))` : nellAnno);
+    params.annoDa = da;
+    params.annoA = a;
+  }
   where.push(...condizioniRicerca(options.q, ['s.cognome', 's.nome', 'a.nome'], params));
 
   const orderColumns = SORT_COLUMNS[options.sort ?? ''] ?? SORT_COLUMNS.data_incontro;
@@ -244,7 +274,13 @@ export async function listIncontri(options: ListIncontriOptions = {}): Promise<P
   // stesso giorno avrebbero altrimenti un ordine che Postgres non garantisce
   // stabile — e con la paginazione un ordine instabile fa comparire due volte
   // la stessa riga in pagine diverse, o sparire un'altra.
-  const orderBy = `${orderColumns.map(c => `${c} ${orderDir}`).join(', ')}, i.created_at DESC`;
+  // I sospesi in testa vanno dal più vecchio (Luca, 29/11): prima il 2024,
+  // poi il 2025. Il CASE vale NULL per gli altri, che in ASC stanno in fondo
+  // e restano nell'ordine scelto.
+  const orderBy = (options.sospesiInTesta
+    ? `(${sospesoPrecedente}) DESC, CASE WHEN ${sospesoPrecedente} THEN i.data_incontro END ASC, `
+    : '') +
+    `${orderColumns.map(c => `${c} ${orderDir}`).join(', ')}, i.created_at DESC`;
 
   const whereSql = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
 
@@ -328,6 +364,7 @@ export async function createIncontro(input: CreateIncontroInput): Promise<Incont
   const attivita = await getAttivitaById(input.attivita_id);
 
   return withTransaction(async (q) => {
+    await annoAperto(input.data_incontro, q);
     const result = await q(
       `INSERT INTO incontro (socio_id, data_incontro, attivita_id, istruttore_id, costo, note, note_markdown)
        VALUES (:socio_id, :data_incontro, :attivita_id, :istruttore_id, :costo, :note, :note_markdown)
@@ -374,6 +411,11 @@ export async function createIncontro(input: CreateIncontroInput): Promise<Incont
 export async function updateIncontro(id: string, input: UpdateIncontroInput): Promise<Incontro> {
   return withTransaction(async (q) => {
     const attuale = await getIncontroById(id, q);
+
+    // Prima degli altri controlli: in un anno chiuso (spec 015) non si tocca
+    // niente, e il motivo da dire è quello. Vale sia per la data che l'incontro
+    // ha sia per quella verso cui lo si vorrebbe spostare.
+    await anniAperti([attuale.data_incontro, input.data_incontro], q);
 
     // Stesso motivo per cui non si può eliminare, e vale anche per le note o
     // la data: un incontro chiuso è la riga su cui si è pagato o registrato, e
@@ -473,27 +515,32 @@ export async function updateIncontro(id: string, input: UpdateIncontroInput): Pr
  * movimento_voucher.incontro_id lo garantisce nell'ambito della stessa DELETE.
  */
 export async function deleteIncontro(id: string): Promise<void> {
-  const incontro = await getIncontroById(id);
-  // Un incontro rendicontato è già entrato in un conteggio su cui il club ha
-  // riconosciuto un compenso all'istruttore: cancellarlo renderebbe quel
-  // conteggio non più ricostruibile. Il messaggio dice il perché, perché è
-  // quello che il frontend mostra all'utente.
-  if (incontro.rendicontato_il) {
-    throw new BadRequestError(
-      'Questo incontro è già stato rendicontato all\'istruttore e non può essere eliminato. ' +
-      'Se è stato registrato per errore, correggine i dati invece di cancellarlo.'
-    );
-  }
-  // Un incontro non coperto da voucher è una voce registrabile: se è già
-  // finito in un documento emesso, cancellarlo lascerebbe quel documento a
-  // riferire qualcosa che non esiste più.
-  if (await voceGiaEmessa('incontro', id)) {
-    throw new BadRequestError(
-      'Per questo incontro è già stata emessa una ricevuta e non può essere eliminato. ' +
-      'Se è stato registrato per errore, correggine i dati invece di cancellarlo.'
-    );
-  }
-  await query(`DELETE FROM incontro WHERE id = :id`, { id });
+  // In una transazione per il controllo sull'anno chiuso (spec 015): il suo
+  // lock deve restare preso fino alla cancellazione.
+  return withTransaction(async (q) => {
+    const incontro = await getIncontroById(id, q);
+    await annoAperto(incontro.data_incontro, q);
+    // Un incontro rendicontato è già entrato in un conteggio su cui il club ha
+    // riconosciuto un compenso all'istruttore: cancellarlo renderebbe quel
+    // conteggio non più ricostruibile. Il messaggio dice il perché, perché è
+    // quello che il frontend mostra all'utente.
+    if (incontro.rendicontato_il) {
+      throw new BadRequestError(
+        'Questo incontro è già stato rendicontato all\'istruttore e non può essere eliminato. ' +
+        'Se è stato registrato per errore, correggine i dati invece di cancellarlo.'
+      );
+    }
+    // Un incontro non coperto da voucher è una voce registrabile: se è già
+    // finito in un documento emesso, cancellarlo lascerebbe quel documento a
+    // riferire qualcosa che non esiste più.
+    if (await voceGiaEmessa('incontro', id, q)) {
+      throw new BadRequestError(
+        'Per questo incontro è già stata emessa una ricevuta e non può essere eliminato. ' +
+        'Se è stato registrato per errore, correggine i dati invece di cancellarlo.'
+      );
+    }
+    await q(`DELETE FROM incontro WHERE id = :id`, { id });
+  });
 }
 
 /**
@@ -509,12 +556,19 @@ export async function deleteIncontro(id: string): Promise<void> {
 export async function rendicontaIncontri(ids: string[]): Promise<{ richiesti: number; rendicontati: number }> {
   if (ids.length === 0) return { richiesti: 0, rendicontati: 0 };
 
-  const result = await query(
-    `UPDATE incontro
-        SET rendicontato_il = NOW(), updated_at = NOW()
-      WHERE id = ANY(:ids) AND rendicontato_il IS NULL
-      RETURNING id`,
-    { ids }
-  );
-  return { richiesti: ids.length, rendicontati: result.rows.length };
+  return withTransaction(async (q) => {
+    // Rendicontare è una scrittura sull'incontro: in un anno chiuso (spec 015)
+    // non si fa, nemmeno per una sola delle righe scelte.
+    const date = await q(`SELECT DISTINCT data_incontro FROM incontro WHERE id = ANY(:ids)`, { ids });
+    await anniAperti(date.rows.map(r => r.data_incontro), q);
+
+    const result = await q(
+      `UPDATE incontro
+          SET rendicontato_il = NOW(), updated_at = NOW()
+        WHERE id = ANY(:ids) AND rendicontato_il IS NULL
+        RETURNING id`,
+      { ids }
+    );
+    return { richiesti: ids.length, rendicontati: result.rows.length };
+  });
 }

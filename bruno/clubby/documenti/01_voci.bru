@@ -26,6 +26,9 @@ auth:bearer {
 docs {
   Solo admin. Voci incassate dai soci, dalla più recente, paginate:
     { data, total, totale_importo, limit, offset }
+  ?anno=2026 restringe alla data della voce (spec 015); la scheda Crea
+  ricevuta non lo manda, per mostrare tutto ciò che resta da registrare.
+  ?sospesi_in_testa=1 mette in testa le voci da registrare degli anni precedenti, dalla più vecchia.
 
   Voci (campo tipo):
     ricarica      credito acquistato su un voucher

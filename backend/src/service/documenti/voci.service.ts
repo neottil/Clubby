@@ -18,6 +18,7 @@
 
 import { query, type QueryFn } from '../../db/client.js';
 import { limiteEOffset } from '../../util/paginazione.js';
+import { annoCorrente, estremiAnno } from '../../util/anno.js';
 
 export type TipoVoce = 'ricarica' | 'tesseramento' | 'incontro';
 
@@ -58,6 +59,8 @@ export interface ListVociOptions {
   /** Estremi inclusi, "YYYY-MM-DD". */
   da?: string;
   a?: string;
+  /** Solo le voci datate in quest'anno; in AND con da/a (spec 015). */
+  anno?: number;
   /**
    * Comprende anche le voci per cui un documento è già stato emesso.
    *
@@ -68,6 +71,13 @@ export interface ListVociOptions {
    * si chiede.
    */
   includiEmesse?: boolean;
+  /**
+   * Le voci ancora da registrare degli anni precedenti (a `anno`, o all'anno
+   * in corso) vengono prima di tutte le altre (spec 015, R7-bis): in Crea
+   * ricevuta una ricarica di dicembre non deve finire in fondo alla lista a
+   * gennaio. Dentro i due gruppi resta l'ordine di sempre.
+   */
+  sospesiInTesta?: boolean;
   /**
    * Restringe alle sole voci indicate, per coppia (tipo, id).
    *
@@ -107,6 +117,12 @@ export async function listVoci(
     where.push('v.data <= CAST(:a AS DATE)');
     params.a = options.a;
   }
+  if (options.anno !== undefined) {
+    const { da, a } = estremiAnno(options.anno);
+    where.push('v.data >= CAST(:annoDa AS DATE)', 'v.data <= CAST(:annoA AS DATE)');
+    params.annoDa = da;
+    params.annoA = a;
+  }
   // Il filtro sulle voci già emesse sta QUI e non dentro i rami della UNION:
   // la JOIN con documento_emesso_voce è una sola, sul risultato unito, e vale
   // per tutte e tre le fonti senza ripeterla tre volte.
@@ -126,6 +142,15 @@ export async function listVoci(
     params.idsSel = options.riferimenti.map(r => r.id);
   }
   const whereSql = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
+  if (options.sospesiInTesta) {
+    params.inizioAnno = estremiAnno(options.anno ?? annoCorrente()).da;
+  }
+  // Sospesi in testa, dal più vecchio (Luca, 29/11): prima il 2024, poi il
+  // 2025. Il CASE vale NULL per le altre voci, che restano nel loro ordine.
+  const sospesa = 'd.id IS NULL AND v.data < CAST(:inizioAnno AS DATE)';
+  const sospesiPrima = options.sospesiInTesta
+    ? `(${sospesa}) DESC, CASE WHEN ${sospesa} THEN v.data END ASC, `
+    : '';
 
   // Totali con le funzioni finestra, come listIncontri: valutate prima di
   // LIMIT/OFFSET, coprono l'intero risultato filtrato.
@@ -175,8 +200,9 @@ export async function listVoci(
      ${whereSql}
      -- I tesseramenti per primi: sono le voci che l'admin cerca per prime, e
      -- in mezzo alle ricariche di un anno di attività si perderebbero. Dentro
-     -- ogni gruppo resta l'ordine per data, dalla più recente.
-     ORDER BY (v.tipo = 'tesseramento') DESC, v.data DESC, v.created_at DESC, v.id
+     -- ogni gruppo resta l'ordine per data, dalla più recente. Prima ancora,
+     -- se chiesto, i sospesi degli anni precedenti.
+     ORDER BY ${sospesiPrima}(v.tipo = 'tesseramento') DESC, v.data DESC, v.created_at DESC, v.id
      LIMIT :limit OFFSET :offset`,
     params
   );

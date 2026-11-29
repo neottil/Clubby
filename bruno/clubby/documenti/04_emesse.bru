@@ -24,7 +24,8 @@ auth:bearer {
 
 docs {
   Solo admin. Elenco paginato delle ricevute emesse, dalla più recente
-  (anno e numero decrescenti).
+  (anno e numero decrescenti). ?anno=2026 restringe a un anno di numerazione
+  (spec 015): il frontend lo manda quando il filtro da/a è vuoto.
 
   NON contiene i byte dei PDF: un elenco di venticinque righe trascinerebbe
   altrettanti documenti per mostrare cinque colonne di testo. Il PDF si scarica

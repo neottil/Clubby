@@ -35,6 +35,7 @@ import { config } from '../config';
 import { ui } from '../styles/ui';
 import { messaggioErrore } from '../utils/errori';
 import { STATI_TESSERAMENTO as STATI, LUNGHEZZA_NUMERO_TESSERA } from '../utils/tesseramento';
+import { useAnni } from '../hooks/useAnni';
 
 /** Stessa data dell'anno dopo; il 29 febbraio diventa 28 se l'anno non è bisestile. */
 function aggiungiAnno(iso: string): string {
@@ -168,6 +169,9 @@ function TesseramentiAdmin() {
   const { token } = useAuth();
   const api = createApiClient(token);
   const oggi = oggiIso();
+  // Rinnovi di un anno chiuso: numero di tessera fisso, e nessuna data di
+  // rinnovo in un anno chiuso (spec 015, R17).
+  const { inAnnoChiuso, primaDataAperta } = useAnni();
 
   const [quota, setQuota]           = useState(0);
   const [error, setError]           = useState('');
@@ -389,7 +393,7 @@ function TesseramentiAdmin() {
           </div>
           <div style={styles.field}>
             <label style={styles.label} htmlFor='data-rinnovo'>Data del rinnovo</label>
-            <input id='data-rinnovo' type='date' style={styles.input} value={rinnovo.data_rinnovo}
+            <input id='data-rinnovo' type='date' style={styles.input} value={rinnovo.data_rinnovo} min={primaDataAperta}
               onChange={e => setRinnovo({ ...rinnovo, data_rinnovo: e.target.value })} />
           </div>
           <div style={styles.field}>
@@ -431,7 +435,8 @@ function TesseramentiAdmin() {
                   {storico.rinnovi.map((t, i) => {
                     // Si corregge solo il tesseramento in corso: il primo dello
                     // storico, se non è scaduto. Il backend applica la stessa regola.
-                    const inCorso = i === 0 && t.stato !== 'scaduto';
+                    // Né in un anno chiuso: il numero di quell'anno non cambia più.
+                    const inCorso = i === 0 && t.stato !== 'scaduto' && !inAnnoChiuso(t.data_rinnovo);
                     return (
                     <tr key={t.id} style={styles.tr}>
                       <td style={styles.td}>{dataIso(t.data_rinnovo)}</td>

@@ -8,6 +8,7 @@
 import { query, withTransaction, type QueryFn } from '../db/client.js';
 import { BadRequestError, ConflictError, NotFoundError } from '../middleware/auth.js';
 import { getSocioById } from './soci.service.js';
+import { annoAperto } from './anni.service.js';
 import { leggiImpostazioni } from './impostazioni.service.js';
 import { dataValida } from '../util/date.js';
 import { limiteEOffset, direzione } from '../util/paginazione.js';
@@ -287,6 +288,8 @@ export async function rinnovaTesseramento(input: RinnovoInput): Promise<Tesseram
     // Blocca la riga del socio: due rinnovi simultanei leggerebbero la stessa
     // scadenza precedente e passerebbero entrambi il controllo.
     await q(`SELECT id FROM socio WHERE id = :socioId FOR UPDATE`, { socioId: input.socio_id });
+    // Un rinnovo datato in un anno chiuso non si registra (spec 015).
+    await annoAperto(input.data_rinnovo, q);
 
     // Confronti fra date fatti dal database, sulle stesse DATE che salva:
     // nessuna conversione di fuso in mezzo.
@@ -326,9 +329,12 @@ export async function correggiNumeroTessera(id: string, valore: unknown): Promis
   const numero = numeroTessera(valore);
 
   return withTransaction(async (q) => {
-    const trovato = await q(`SELECT socio_id FROM tesseramento WHERE id = :id`, { id });
+    const trovato = await q(`SELECT socio_id, data_rinnovo FROM tesseramento WHERE id = :id`, { id });
     if (trovato.rows.length === 0) throw new NotFoundError('Tesseramento non trovato');
     const socioId = trovato.rows[0].socio_id as string;
+    // Il numero di tessera è dell'anno del rinnovo: chiuso quell'anno, non
+    // cambia più, anche se la tessera è ancora in corso (spec 015).
+    await annoAperto(trovato.rows[0].data_rinnovo, q);
 
     // Stesso lock del rinnovo: un rinnovo che arrivasse insieme cambierebbe
     // quale sia il tesseramento in corso fra la verifica e la scrittura.

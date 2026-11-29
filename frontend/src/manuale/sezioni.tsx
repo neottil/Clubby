@@ -82,6 +82,17 @@ export const SEZIONI: Sezione[] = [
           vedi sul totale, e <strong>Carica altri</strong> aggiunge le successive. Ricerca, filtri e totali
           valgono sempre sull'intero elenco, non solo sulle righe già a video.
         </p>
+        <p>
+          Gli elenchi degli incontri e delle ricevute emesse partono dall'<strong>anno in corso</strong>:
+          accanto alle date lo ricorda la scritta <strong>Senza date: solo il {new Date().getFullYear()}</strong>.
+          Per un anno passato imposta <strong>Dal</strong> e <strong>Al</strong>: con le date l'elenco le
+          segue, in qualsiasi anno. <strong>Azzera date</strong> riporta all'anno in corso.
+        </p>
+        <p>
+          Quando il club chiude un anno, le sue righe restano consultabili ma non si modificano più: al posto
+          dei pulsanti compare <strong>Anno chiuso</strong>, e le date di quell'anno non si possono più
+          scegliere.
+        </p>
       </>
     ),
   },
@@ -322,8 +333,9 @@ export const SEZIONI: Sezione[] = [
           </p>
         )}
         <p>
-          Un socio con voci già comprese in una ricevuta o con incontri rendicontati non si può eliminare:
-          cancellarlo si porterebbe dietro documenti che devono restare.
+          Si elimina solo una scheda senza storico: un socio con almeno un incontro, un movimento sul voucher
+          {c.moduli.tesseramento && ' o un tesseramento'}, di qualsiasi anno, non si può eliminare, perché
+          cancellarlo si porterebbe dietro i suoi dati. Il messaggio dice quanti ne ha.
         </p>
       </>
     ),
@@ -384,8 +396,10 @@ export const SEZIONI: Sezione[] = [
           Qui segni gli incontri già riconosciuti all'istruttore: li selezioni con le caselle della prima
           colonna (quella in testata li prende tutti) e premi <strong>Rendiconta</strong>. La selezione
           resta anche caricando altri blocchi, e si azzera cambiando un filtro. Di partenza vedi solo ciò
-          che resta da rendicontare; lo switch <strong>Mostra anche gli incontri già rendicontati</strong>{' '}
-          fa tornare gli altri.
+          che resta da rendicontare, di qualsiasi anno: un incontro di dicembre non rendicontato resta qui
+          anche a gennaio, in cima alla lista. Lo switch <strong>Mostra anche gli incontri già
+          rendicontati</strong> fa tornare gli altri, e da lì l'elenco parte dall'anno in corso, sempre con i
+          sospesi degli anni prima in cima, dal più vecchio.
         </p>
         <p>
           La rendicontazione <strong>non si annulla</strong>, e da quel momento l'incontro non si modifica
@@ -419,7 +433,8 @@ export const SEZIONI: Sezione[] = [
           <strong>Storico</strong> mostra i rinnovi passati. Sul tesseramento in corso — l'ultimo, se non è
           scaduto — <strong>Correggi</strong> (o <strong>Aggiungi</strong>, se manca) cambia il numero di
           tessera; date e quota non si modificano. I tesseramenti chiusi restano come sono: un socio scaduto
-          prende il numero nuovo rinnovando.
+          prende il numero nuovo rinnovando. Anche un rinnovo di un anno chiuso non si corregge più: il
+          numero di tessera di quell'anno resta quello.
         </p>
       </>
     ),
@@ -450,7 +465,10 @@ export const SEZIONI: Sezione[] = [
         <p>
           Una ricevuta emessa <strong>non si annulla e non si elimina</strong>, ed è per questo che esiste
           l'anteprima. Da quel momento le voci comprese non si modificano più. La scheda{' '}
-          <strong>Ricevute emesse</strong> conserva tutti i PDF, che anche il socio intestatario può riaprire.
+          <strong>Ricevute emesse</strong> conserva tutti i PDF, che anche il socio intestatario può riaprire:
+          di partenza mostra quelle dell'anno in corso, e con le date quelle di qualsiasi anno.{' '}
+          <strong>Crea ricevuta</strong> invece mostra sempre tutto ciò che resta da registrare, di ogni anno
+          non ancora chiuso, con quello degli anni precedenti in cima alla lista, dal più vecchio.
         </p>
         <h4 style={stili.sottotitolo}>Ricevuta libera</h4>
         <p>
@@ -501,6 +519,15 @@ export const SEZIONI: Sezione[] = [
           <li>
             <strong>Abilitazioni degli istruttori</strong>: per ogni istruttore, le attività che può tenere.
             Un istruttore non può registrare incontri di attività a cui non è abilitato.
+          </li>
+          <li>
+            <strong>Anni</strong>: gli anni con dati e il loro stato. Su un anno passato,{' '}
+            <strong>Chiudi l'anno</strong> verifica prima che non resti niente da fare: se ci sono incontri da
+            rendicontare{c.moduli.ricevute && ' o voci da registrare in Ricevute'}, li elenca e non chiude.
+            Altrimenti chiede conferma, e solo alla conferma chiude. Un anno chiuso resta consultabile, ma i
+            suoi incontri, movimenti{c.moduli.tesseramento && ', tesseramenti'}
+            {c.moduli.ricevute && ' e ricevute'} non si modificano più.{' '}
+            <strong>La chiusura è definitiva</strong>: un anno chiuso non si riapre.
           </li>
           <li>
             <strong>Soci senza utente associato</strong>: le schede che non hanno ancora un account. Si

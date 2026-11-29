@@ -13,7 +13,7 @@
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { api, servizi, type Sessione } from './helpers.ts';
+import { api, atteso, servizi, type Sessione } from './helpers.ts';
 import { usaAmbiente } from './ambiente.ts';
 import { creaAccount, creaAdmin, creaAttivita, creaIncontro, creaIstruttore, creaSocio } from './fabbrica.ts';
 
@@ -254,5 +254,54 @@ describe('Documenti: lettura e download', () => {
     // Il nome del file che il frontend costruisce da questi due numeri deve
     // coincidere con quello deciso dal backend all'emissione.
     assert.equal(d.documento.nome_file, `ricevuta_${voce.documento_anno}_${voce.documento_numero}.pdf`);
+  });
+  it('le ricevute emesse si filtrano per anno di numerazione', async () => {
+    const d = await scenario();
+    const quest = await api(d.admin, 'GET', `/api/documenti?anno=${d.documento.anno}`);
+    assert.equal(quest.status, 200, JSON.stringify(quest.body));
+    assert.deepEqual(quest.body.data.map((x: any) => x.id), [d.documento.id]);
+    const prima = await api(d.admin, 'GET', `/api/documenti?anno=${d.documento.anno - 1}`);
+    assert.equal(prima.body.total, 0);
+    assert.equal((await api(d.admin, 'GET', '/api/documenti?anno=x')).status, 400);
+  });
+
+  it('le voci da registrare si filtrano per anno', async () => {
+    const d = await scenario();
+    const corrente = new Date().getFullYear();
+    // Un socio senza voucher: i suoi incontri sono voci da registrare.
+    const socio = (await creaSocio(d.admin, 'senzaVoucher')).id;
+    for (const [data, costo] of [[`${corrente - 1}-05-05`, 20], [`${corrente - 1}-12-31`, 15], [`${corrente}-01-01`, 40]] as const) {
+      const r = await api(d.admin, 'POST', '/api/incontri', {
+        socio_id: socio, data_incontro: data, attivita_id: d.educazione, istruttore_id: d.admin.id, costo,
+      });
+      assert.equal(r.status, 201, JSON.stringify(r.body));
+    }
+    const voci = (anno: number) => api(d.admin, 'GET', `/api/documenti/voci?socio_id=${socio}&anno=${anno}`);
+    const prima = await voci(corrente - 1);
+    assert.equal(prima.status, 200, JSON.stringify(prima.body));
+    assert.equal(prima.body.total, 2);
+    assert.equal(Number(prima.body.totale_importo), 35);
+    const quest = await voci(corrente);
+    assert.equal(quest.body.total, 1);
+    assert.equal(Number(quest.body.totale_importo), 40);
+  });
+
+  it('le voci da registrare degli anni precedenti stanno in testa, dalla più vecchia', async () => {
+    const d = await scenario();
+    const corrente = new Date().getFullYear();
+    const socio = (await creaSocio(d.admin, 'senzaVoucher')).id;
+    const date = [`${corrente - 1}-05-05`, `${corrente - 1}-12-31`, `${corrente}-01-01`];
+    for (const data of date) {
+      atteso(await api(d.admin, 'POST', '/api/incontri', {
+        socio_id: socio, data_incontro: data, attivita_id: d.educazione, istruttore_id: d.admin.id, costo: 20,
+      }), 201, `incontro del ${data}`);
+    }
+    const ordine = async (extra: string) =>
+      atteso(await api(d.admin, 'GET', `/api/documenti/voci?socio_id=${socio}${extra}`), 200, 'voci')
+        .data.map((v: any) => String(v.data).slice(0, 10));
+    // Di norma dalla più recente; con sospesi_in_testa prima quelle degli anni
+    // precedenti, dalla più vecchia.
+    assert.deepEqual(await ordine(''), [date[2], date[1], date[0]]);
+    assert.deepEqual(await ordine('&sospesi_in_testa=1'), [date[0], date[1], date[2]]);
   });
 });

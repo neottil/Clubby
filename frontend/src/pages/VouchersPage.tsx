@@ -20,6 +20,7 @@ import { config } from '../config';
 import { ui } from '../styles/ui';
 import { messaggioErrore } from '../utils/errori';
 import { STATI_TESSERAMENTO } from '../utils/tesseramento';
+import { useAnni } from '../hooks/useAnni';
 
 
 
@@ -65,6 +66,8 @@ export default function VouchersPage() {
   const { token, user } = useAuth();
   const api = createApiClient(token);
   const isMobile = useIsMobile();
+  // Una ricarica non si data in un anno chiuso (spec 015, R17).
+  const { primaDataAperta } = useAnni();
   // Le spiegazioni sulle ricariche rimandano alla pagina Ricevute: senza
   // quel modulo la pagina non esiste, e citarla confonderebbe.
   const inRicevute = config.moduli.ricevute;
@@ -409,7 +412,7 @@ export default function VouchersPage() {
       </p>
       <div style={styles.field}>
         <label style={styles.label} htmlFor='data-ricarica'>Data</label>
-        <input id='data-ricarica' type='date' style={styles.input} value={dataRicarica} onChange={e => setDataRicarica(e.target.value)} />
+        <input id='data-ricarica' type='date' style={styles.input} value={dataRicarica} min={primaDataAperta} onChange={e => setDataRicarica(e.target.value)} />
       </div>
       {/* In modalità "map" l'importo si sceglie fra i tagli configurati
           dall'admin; l'ultima voce, "Altro importo…", apre il pagato e il

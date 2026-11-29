@@ -1,0 +1,21 @@
+meta {
+  name: Chiudi anno
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{base_url}}/api/anni/2025/chiusura
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token_admin}}
+}
+
+docs {
+  Solo admin (spec 015). Definitiva: non esiste una riapertura. 201 con
+  { anno, chiuso_il, chiuso_da }; 409 per l'anno in corso o futuri, per un anno
+  già chiuso, o se resta qualcosa da fare (la verifica è in `dettagli`).
+}

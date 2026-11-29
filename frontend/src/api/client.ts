@@ -139,11 +139,23 @@ export interface IncontriQuery {
   da?: string;
   a?: string;
   /**
+   * Anno solare (spec 015). Il frontend lo manda da sé, uguale all'anno in
+   * corso, quando il filtro da/a è vuoto: con un intervallo impostato non lo
+   * manda, perché l'intervallo può cadere in un altro anno.
+   */
+  anno?: number;
+  /**
    * '1' restringe agli incontri ancora da rendicontare. Assente, l'elenco li
    * contiene tutti: la rendicontazione riguarda il compenso dell'istruttore e
    * non deve nascondere nulla a chi sta guardando altro.
    */
   solo_da_rendicontare?: '1';
+  /**
+   * '1' mette in testa gli incontri con istruttore non rendicontati degli anni
+   * precedenti, e con `anno` li comprende anche (spec 015, R7-bis). Lo manda
+   * Resoconti quando le date sono vuote.
+   */
+  sospesi_in_testa?: '1';
   sort?: string;
   dir?: 'asc' | 'desc';
   limit?: number;
@@ -404,12 +416,16 @@ export interface VociDocumentoQuery {
   socio_id?: string;
   da?: string;
   a?: string;
+  /** Anno della data della voce (spec 015); "Crea ricevuta" non lo manda. */
+  anno?: number;
   /**
    * '1' comprende anche le voci per cui un documento è già stato emesso.
    * Assente, l'elenco contiene solo quelle ancora da registrare: è ciò che
    * serve a chi apre la pagina.
    */
   includi_emesse?: '1';
+  /** '1' mette in testa le voci da registrare degli anni precedenti (spec 015, R7-bis). */
+  sospesi_in_testa?: '1';
   limit?: number;
   offset?: number;
 }
@@ -419,8 +435,41 @@ export interface DocumentiQuery {
   socio_id?: string;
   da?: string;
   a?: string;
+  /** Anno di numerazione della ricevuta (spec 015). */
+  anno?: number;
   limit?: number;
   offset?: number;
+}
+
+/** Un anno, dal primo con dati a quello in corso (spec 015). */
+export interface Anno {
+  anno: number;
+  chiuso: boolean;
+  /** Quando è stato chiuso; assente per un anno aperto. */
+  chiuso_il?: string;
+}
+
+/** Incontro con istruttore non ancora rendicontato, nella verifica di chiusura. */
+export interface IncontroDaRendicontare {
+  id: string;
+  data_incontro: string;
+  istruttore_id: string;
+  costo: number;
+  nome: string;
+  cognome: string;
+  attivita: string;
+}
+
+/**
+ * Ciò che impedisce di chiudere un anno. Le righe sono al più 200 per elenco:
+ * `totale` dice quante sono davvero.
+ */
+export interface VerificaChiusura {
+  anno: number;
+  chiudibile: boolean;
+  incontri_da_rendicontare: { totale: number; righe: IncontroDaRendicontare[] };
+  /** Assente a modulo ricevute spento: le voci non si registrano. */
+  voci_da_registrare?: { totale: number; righe: VoceDocumento[] };
 }
 
 /** Una ricevuta emessa, come compare nell'elenco (senza i byte del PDF). */
@@ -672,6 +721,15 @@ export function createApiClient(token: string | null) {
     /** Solo sul tesseramento in corso del socio. */
     correggiNumeroTessera: (id: string, numero_tessera: string) =>
       request<Tesseramento>(`/api/tesseramenti/rinnovi/${id}`, { method: 'PATCH', body: JSON.stringify({ numero_tessera }) }, token),
+
+    // Anni (spec 015). L'elenco a ogni ruolo, per nascondere i pulsanti di
+    // modifica sulle righe degli anni chiusi; verifica e chiusura solo admin.
+    getAnni: () => request<Anno[]>('/api/anni', {}, token),
+    verificaChiusuraAnno: (anno: number) =>
+      request<VerificaChiusura>(`/api/anni/${anno}/verifica-chiusura`, {}, token),
+    // Rifà la verifica: 409 se nel frattempo è comparso qualcosa da fare.
+    chiudiAnno: (anno: number) =>
+      request<{ anno: number; chiuso_il: string; chiuso_da: string | null }>(`/api/anni/${anno}/chiusura`, { method: 'POST' }, token),
 
     // Impostazioni dell'associazione (solo admin)
     getImpostazioni: () => request<Impostazioni>('/api/impostazioni', {}, token),

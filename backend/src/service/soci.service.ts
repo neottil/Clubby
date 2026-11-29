@@ -312,18 +312,26 @@ export async function updateSocio(id: string, input: UpdateSocioInput): Promise<
 
 /**
  * Eliminare un socio porta via con sé, in cascata, i suoi incontri, il voucher
- * con tutti i movimenti e i tesseramenti. È quindi anche il modo più rapido di
- * far sparire un incontro rendicontato o una voce già registrata, che
- * singolarmente il backend rifiuta di cancellare: senza questo controllo, quel
- * rifiuto sarebbe aggirabile e la garanzia che offre, illusoria.
+ * con tutti i movimenti e i tesseramenti. Per questo si elimina solo una
+ * scheda **senza storico** (spec 015): nessun incontro, nessun movimento sul
+ * voucher, nessun tesseramento, di qualsiasi anno. Un voucher vuoto non conta:
+ * non dice niente di accaduto.
+ *
+ * Prima della spec 015 bastava che nessuna riga fosse rendicontata o già in una
+ * ricevuta; il resto spariva in cascata. È anche il modo in cui un anno chiuso
+ * perderebbe i propri dati senza che nessuna scrittura datata passi dal
+ * controllo dell'anno.
  */
 export async function deleteSocio(id: string): Promise<void> {
   await getSocioById(id);
 
   const vincoli = await query(
     `SELECT
-       (SELECT COUNT(*) FROM incontro
-         WHERE socio_id = :id AND rendicontato_il IS NOT NULL) AS rendicontati,
+       (SELECT COUNT(*) FROM incontro WHERE socio_id = :id) AS incontri,
+       (SELECT COUNT(*) FROM movimento_voucher m
+          JOIN voucher v ON v.id = m.voucher_id
+         WHERE v.socio_id = :id) AS movimenti,
+       (SELECT COUNT(*) FROM tesseramento WHERE socio_id = :id) AS tesseramenti,
        (SELECT COUNT(*) FROM documento_emesso_voce d
          WHERE (d.tipo = 'incontro'
                 AND d.riferimento_id IN (SELECT i.id FROM incontro i WHERE i.socio_id = :id))
@@ -336,15 +344,22 @@ export async function deleteSocio(id: string): Promise<void> {
     { id }
   );
 
-  const rendicontati = Number(vincoli.rows[0].rendicontati);
-  const registrate  = Number(vincoli.rows[0].documentate);
-  if (rendicontati > 0 || registrate > 0) {
-    const motivi = [
-      rendicontati > 0 ? `${rendicontati} incontri già rendicontati all'istruttore` : null,
-      registrate > 0 ? `${registrate} voci per cui è già stato emesso un documento` : null,
-    ].filter(Boolean).join(' e ');
+  const riga = vincoli.rows[0];
+  const incontri     = Number(riga.incontri);
+  const movimenti    = Number(riga.movimenti);
+  const tesseramenti = Number(riga.tesseramenti);
+  const registrate   = Number(riga.documentate);
+  if (incontri > 0 || movimenti > 0 || tesseramenti > 0) {
+    const storico = [
+      incontri > 0 ? `${incontri} ${incontri === 1 ? 'incontro' : 'incontri'}` : null,
+      movimenti > 0 ? `${movimenti} ${movimenti === 1 ? 'movimento' : 'movimenti'} sul voucher` : null,
+      tesseramenti > 0 ? `${tesseramenti} ${tesseramenti === 1 ? 'tesseramento' : 'tesseramenti'}` : null,
+    ].filter(Boolean).join(', ');
+    const documentate = registrate > 0
+      ? ` (${registrate} ${registrate === 1 ? 'voce' : 'voci'} con un documento già emesso)`
+      : '';
     throw new BadRequestError(
-      `Questo socio non può essere eliminato: ha ${motivi}, e cancellarlo li porterebbe via con sé. ` +
+      `Questo socio non può essere eliminato: ha ${storico}${documentate}, e cancellarlo li porterebbe via con sé. ` +
       'Se non frequenta più, lascia la scheda al suo posto: lo storico deve restare ricostruibile.'
     );
   }

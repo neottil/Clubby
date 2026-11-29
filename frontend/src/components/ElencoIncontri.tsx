@@ -29,6 +29,7 @@ import { ui } from '../styles/ui';
 import { messaggioErrore } from '../utils/errori';
 import { useSelezione } from '../hooks/useSelezione';
 import { useSopraMd } from '../hooks/useIsMobile';
+import { useAnni, annoCorrente, notaAnnoCorrente } from '../hooks/useAnni';
 
 
 
@@ -123,6 +124,7 @@ export default function ElencoIncontri({
   // e senza una key nuova la nota del socio appena aggiunto resterebbe nel campo.
   const [chiaveNota, setChiaveNota]     = useState(0);
   const sopraMd = useSopraMd();
+  const { inAnnoChiuso, primaDataAperta } = useAnni();
   const [filter, setFilter]           = useState('');
   const [attivitaFilter, setAttivitaFilter] = useState('');
   const [dataDa, setDataDa]           = useState('');
@@ -148,6 +150,11 @@ export default function ElencoIncontri({
   // risposta vecchia potrebbe sovrascrivere quella nuova.
   const richiestaCorrente = useRef(0);
 
+  // Vista "da fare" (spec 015, R7): Resoconti con i soli da rendicontare
+  // mostra ciò che resta da fare di qualsiasi anno, quindi niente anno.
+  const vistaDaFare = rendicontazione && !mostraRendicontati;
+  const conIntervallo = !!(dataCompleta(dataDa) || dataCompleta(dataA));
+
   const queryFiltri = () => ({
     ambito,
     socio_id: socioId,
@@ -156,6 +163,13 @@ export default function ElencoIncontri({
     attivita_id: attivitaFilter || undefined,
     da: dataCompleta(dataDa),
     a: dataCompleta(dataA),
+    // Senza intervallo si guarda l'anno in corso (spec 015, R6): con un
+    // intervallo no, perché può cadere in un altro anno.
+    anno: conIntervallo || vistaDaFare ? undefined : annoCorrente(),
+    // In Resoconti i sospesi degli anni precedenti stanno in cima, con lo
+    // switch spento o acceso (spec 015, R7-bis); con un intervallo si guarda
+    // solo quello, come prima.
+    sospesi_in_testa: (rendicontazione && !conIntervallo ? '1' : undefined) as '1' | undefined,
     // Il filtro si accende solo dove la rendicontazione è in gioco: altrove
     // l'elenco deve restare quello di sempre.
     solo_da_rendicontare: (rendicontazione && !mostraRendicontati ? '1' : undefined) as '1' | undefined,
@@ -226,8 +240,8 @@ export default function ElencoIncontri({
   // spuntata e bloccata, e non devono finire né nel conteggio del pulsante né
   // in ciò che sceglie la casella in testata.
   const selezionabili = useMemo(
-    () => incontri.filter(i => !i.rendicontato_il).map(i => i.id),
-    [incontri],
+    () => incontri.filter(i => !i.rendicontato_il && !inAnnoChiuso(i.data_incontro)).map(i => i.id),
+    [incontri, inAnnoChiuso],
   );
   // Al variare di questa chiave la selezione si azzera: sono i filtri, non le
   // righe caricate — "Carica altri" non deve perdere ciò che si era scelto.
@@ -307,6 +321,7 @@ export default function ElencoIncontri({
     ambito !== 'socio' &&
     !i.rendicontato_il &&
     !documentato(i) &&
+    !inAnnoChiuso(i.data_incontro) &&
     (!!user?.isAdmin || (!!user?.isIstruttore && i.istruttore_id === user.sub));
 
   // La ricerca per nominativo ha senso solo dove i soci sono tanti: fra gli
@@ -553,7 +568,12 @@ export default function ElencoIncontri({
             resetLabel='Tutte le attività'
           />
         </div>
-        <DateRangeFilter from={dataDa} to={dataA} onFromChange={setDataDa} onToChange={setDataA} />
+        <DateRangeFilter
+          from={dataDa} to={dataA} onFromChange={setDataDa} onToChange={setDataA}
+          nota={vistaDaFare
+            ? undefined
+            : rendicontazione ? `${notaAnnoCorrente()}, e in cima i sospesi degli anni prima` : notaAnnoCorrente()}
+        />
 
         {/* Totali calcolati dal database sugli stessi filtri della tabella:
             valgono per l'intero risultato, anche per le righe non ancora
@@ -621,7 +641,7 @@ export default function ElencoIncontri({
             {comuniBloccati ? (
               <div style={styles.readOnlyField}>{dataIso(form.data_incontro)}</div>
             ) : (
-              <input type='date' style={styles.input} value={form.data_incontro} onChange={e => setForm({ ...form, data_incontro: e.target.value })} />
+              <input type='date' style={styles.input} value={form.data_incontro} min={primaDataAperta} onChange={e => setForm({ ...form, data_incontro: e.target.value })} />
             )}
           </div>
           <div style={styles.field}>
@@ -783,9 +803,11 @@ export default function ElencoIncontri({
                     <input
                       type='checkbox'
                       checked={!!i.rendicontato_il || selezione.contiene(i.id)}
-                      disabled={!!i.rendicontato_il}
+                      disabled={!!i.rendicontato_il || inAnnoChiuso(i.data_incontro)}
                       onChange={() => selezione.inverti(i.id)}
-                      title={i.rendicontato_il ? 'Già rendicontato: non si può annullare' : undefined}
+                      title={i.rendicontato_il
+                        ? 'Già rendicontato: non si può annullare'
+                        : inAnnoChiuso(i.data_incontro) ? 'Anno chiuso: non più modificabile' : undefined}
                       aria-label={`Seleziona l'incontro di ${i.socioNome} del ${dataIso(i.data_incontro)}`}
                     />
                   </td>
@@ -823,6 +845,8 @@ export default function ElencoIncontri({
                       <span style={styles.chiuso} title='Compreso in una ricevuta emessa: non più modificabile'>In ricevuta</span>
                     ) : i.rendicontato_il ? (
                       <span style={styles.chiuso} title='Rendicontato: non più modificabile'>Rendicontato</span>
+                    ) : inAnnoChiuso(i.data_incontro) ? (
+                      <span style={styles.chiuso} title='Anno chiuso: non più modificabile'>Anno chiuso</span>
                     ) : '—'}
                   </td>
                 )}

@@ -2,7 +2,7 @@
  * Helper per costruire risposte HTTP standardizzate
  */
 
-import { HttpError, type ResponseResult } from './auth.js';
+import { ConflictError, HttpError, type ResponseResult } from './auth.js';
 
 const CORS_HEADERS = {
   'Content-Type': 'application/json',
@@ -36,7 +36,11 @@ export function errorResponse(error: unknown): ResponseResult {
     return {
       statusCode: error.statusCode,
       headers: CORS_HEADERS,
-      body: JSON.stringify({ error: error.message }),
+      body: JSON.stringify(
+        error instanceof ConflictError && error.dettagli !== undefined
+          ? { error: error.message, dettagli: error.dettagli }
+          : { error: error.message }
+      ),
     };
   }
 

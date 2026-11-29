@@ -175,8 +175,16 @@ export class BadRequestError extends HttpError {
 }
 
 export class ConflictError extends HttpError {
-  constructor(message = 'Conflitto') {
+  /**
+   * Ciò che impedisce l'operazione, quando il messaggio da solo non basta al
+   * frontend: la chiusura dell'anno (spec 015) vi mette l'elenco di quanto
+   * resta da rendicontare o da registrare. Esce nel corpo come `dettagli`.
+   */
+  dettagli?: unknown;
+
+  constructor(message = 'Conflitto', dettagli?: unknown) {
     super(409, message);
     this.name = 'ConflictError';
+    this.dettagli = dettagli;
   }
 }

@@ -33,6 +33,7 @@ import {
 import { verificaAbilitazione } from '../service/attivita.service.js';
 import { getSocioByViewerId } from '../service/soci.service.js';
 import { intParam } from '../util/paginazione.js';
+import { leggiAnno } from '../util/anno.js';
 import { moduloAttivo } from '../util/moduli.js';
 
 /**
@@ -46,9 +47,13 @@ function listOptionsFromQuery(qs: Record<string, string> | undefined): ListIncon
     attivitaId: qs?.attivita_id,
     da:         qs?.da,
     a:          qs?.a,
+    anno:       leggiAnno(qs?.anno),
     // Solo il valore esatto "1": un parametro assente o scritto in altro modo
     // non deve nascondere righe senza che nessuno l'abbia chiesto.
     soloDaRendicontare: qs?.solo_da_rendicontare === '1',
+    // Sospesi degli anni precedenti in testa, e compresi anche con `anno`
+    // (spec 015, R7-bis). Lo chiede Resoconti.
+    sospesiInTesta: qs?.sospesi_in_testa === '1',
     sort:       qs?.sort,
     dir:        qs?.dir === 'asc' ? 'asc' : 'desc',
     limit:      intParam(qs?.limit),
@@ -109,7 +114,7 @@ export const handler = async (
     }
 
     // -----------------------------------------------------------
-    // GET /api/incontri[?ambito=&socio_id=&istruttore_id=&q=&attivita_id=&da=&a=&sort=&dir=&limit=&offset=]
+    // GET /api/incontri[?ambito=&socio_id=&istruttore_id=&q=&attivita_id=&da=&a=&anno=&solo_da_rendicontare=&sospesi_in_testa=&sort=&dir=&limit=&offset=]
     // Risposta paginata: { data, total, totale_costo, limit, offset }
     //
     // `ambito` separa i due modi in cui un account compare in un incontro:

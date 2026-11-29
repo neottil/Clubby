@@ -8,7 +8,7 @@
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { api, giorniFa, type Risposta, type Sessione } from './helpers.ts';
+import { api, atteso, giorniFa, type Risposta, type Sessione } from './helpers.ts';
 import { usaAmbiente } from './ambiente.ts';
 import { creaAccount, creaAdmin, creaAttivita, creaIncontro, creaIstruttore, creaSocio } from './fabbrica.ts';
 
@@ -199,6 +199,84 @@ describe('Incontri: lettura', () => {
       const r = await elenco(d.sessioni.istruttore1, `istruttore_id=${d.sessioni.istruttore1.id}&limit=2`);
       assert.equal(r.body.data.length, 2);
       assertTotali(r, TOTALI.tenutiIstruttore1);
+    });
+  });
+  describe('filtro per anno (spec 015)', () => {
+    const corrente = new Date().getFullYear();
+    const precedente = corrente - 1;
+
+    /**
+     * Due incontri di socio1 nell'anno precedente (30 e 25) e uno nell'anno in
+     * corso (35), il 1° gennaio: una data che non è mai nel futuro.
+     */
+    async function dueAnni() {
+      const admin = await creaAdmin('istruttore1');
+      const educazione = await creaAttivita(admin, 'educazione', 30);
+      const socio = (await creaSocio(admin, 'socio1')).id;
+      const crea = async (data: string, costo: number) => {
+        const r = await api(admin, 'POST', '/api/incontri', {
+          socio_id: socio, data_incontro: data, attivita_id: educazione, istruttore_id: admin.id, costo,
+        });
+        assert.equal(r.status, 201, JSON.stringify(r.body));
+        return r.body.id as string;
+      };
+      return { admin, socio, educazione, ids: [
+        await crea(`${precedente}-03-10`, 30),
+        await crea(`${precedente}-11-20`, 25),
+        await crea(`${corrente}-01-01`, 35),
+      ] };
+    }
+
+    it('filtra per anno, con totali del solo anno', async () => {
+      const { admin } = await dueAnni();
+      assertTotali(await elenco(admin, `anno=${corrente}`), { total: 1, costo: 35 });
+      const r = await elenco(admin, `anno=${precedente}`);
+      assertTotali(r, { total: 2, costo: 55 });
+      assert.ok(r.body.data.every((i: any) => String(i.data_incontro).startsWith(String(precedente))));
+    });
+
+    it('anno e intervallo si combinano; senza anno tutto lo storico', async () => {
+      const { admin } = await dueAnni();
+      assertTotali(await elenco(admin), { total: 3, costo: 90 });
+      // Intervallo che attraversa i due anni: l'anno lo restringe.
+      const intervallo = `da=${precedente}-11-01&a=${corrente}-01-31`;
+      assertTotali(await elenco(admin, intervallo), { total: 2, costo: 60 });
+      assertTotali(await elenco(admin, `${intervallo}&anno=${precedente}`), { total: 1, costo: 25 });
+    });
+
+    it('i sospesi degli anni precedenti stanno in testa, dal più vecchio, e con anno sono compresi', async () => {
+      const { admin, socio, educazione, ids: [marzo, novembre, gennaio] } = await dueAnni();
+      atteso(await api(admin, 'POST', '/api/incontri/rendiconta', { ids: [marzo] }), 200, 'rendicontazione');
+      // Un secondo sospeso, più vecchio di novembre: in testa va prima lui.
+      const giugno = atteso(await api(admin, 'POST', '/api/incontri', {
+        socio_id: socio, data_incontro: `${precedente}-06-15`, attivita_id: educazione, istruttore_id: admin.id, costo: 15,
+      }), 201, 'incontro di giugno').id as string;
+      // Senza istruttore non è un sospeso: non si rendiconta mai.
+      atteso(await api(admin, 'POST', '/api/incontri', {
+        socio_id: socio, data_incontro: `${precedente}-12-01`, attivita_id: educazione, costo: 10,
+      }), 201, 'incontro senza istruttore');
+
+      // Resoconti con lo switch acceso: l'anno in corso più i sospesi di
+      // giugno e novembre, in testa per data crescente anche se il resto è
+      // per data decrescente.
+      const conAnno = await elenco(admin, `anno=${corrente}&sospesi_in_testa=1`);
+      assertTotali(conAnno, { total: 3, costo: 75 });
+      assert.deepEqual(conAnno.body.data.map((i: any) => i.id), [giugno, novembre, gennaio]);
+
+      // Switch spento: solo i da rendicontare, i precedenti per primi.
+      const daFare = await elenco(admin, 'solo_da_rendicontare=1&sospesi_in_testa=1');
+      assert.deepEqual(daFare.body.data.filter((i: any) => i.istruttore_id).map((i: any) => i.id), [giugno, novembre, gennaio]);
+
+      // Senza il parametro, come prima: solo l'anno, per data.
+      assert.deepEqual((await elenco(admin, `anno=${corrente}`)).body.data.map((i: any) => i.id), [gennaio]);
+    });
+
+    it('anno non valido: 400', async () => {
+      const { admin } = await dueAnni();
+      for (const anno of ['abc', '26', '1999', '2101', '2026.5']) {
+        const r = await api(admin, 'GET', `/api/incontri?anno=${anno}`);
+        assert.equal(r.status, 400, `anno=${anno}: ${JSON.stringify(r.body)}`);
+      }
     });
   });
 });

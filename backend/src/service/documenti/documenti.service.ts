@@ -28,6 +28,7 @@ import {
 import { prossimoNumero, numeroProvvisorio } from './numerazione.js';
 import { generaDocumentoPdf, type DatiDocumento, type RigaDocumento } from './pdf.js';
 import { percorsoLogo } from './logo.js';
+import { anniAperti } from '../anni.service.js';
 import { importoInLettere } from './lettere.js';
 
 /** Riga dell'elenco: tutto tranne i byte, che pesano e non servono a una lista. */
@@ -122,6 +123,20 @@ function oggi(): string {
  * si conferma è il numero.
  */
 async function preparaDati(
+  input: EmissioneInput,
+  numero: number,
+  q: QueryFn
+): Promise<{ dati: DatiDocumento; importo: number; vociValide: number }> {
+  const esito = await raccogliDati(input, numero, q);
+  // Una ricevuta non può comprendere voci o righe di un anno chiuso (spec
+  // 015): quell'anno è già stato chiuso con tutto registrato, e una ricevuta
+  // nuova cambierebbe i suoi conti. Vale per l'anteprima come per l'emissione,
+  // così l'admin lo scopre prima di confermare.
+  await anniAperti(esito.dati.righe.map(r => r.data), q);
+  return esito;
+}
+
+async function raccogliDati(
   input: EmissioneInput,
   numero: number,
   q: QueryFn
@@ -365,6 +380,11 @@ export interface ListDocumentiOptions {
   /** Estremi inclusi, "YYYY-MM-DD". */
   da?: string;
   a?: string;
+  /**
+   * Anno di numerazione (spec 015). Sulla colonna `anno` e non sulla data: usa
+   * l'indice unico (anno, numero), nello stesso ordine dell'elenco.
+   */
+  anno?: number;
   limit?: number;
   offset?: number;
 }
@@ -391,6 +411,10 @@ export async function listDocumenti(options: ListDocumentiOptions = {}): Promise
   if (options.a) {
     where.push('d.data_documento <= CAST(:a AS DATE)');
     params.a = options.a;
+  }
+  if (options.anno !== undefined) {
+    where.push('d.anno = :anno');
+    params.anno = options.anno;
   }
   const whereSql = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
 

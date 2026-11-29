@@ -255,7 +255,7 @@ Backend (`/api`, tutte autenticate con `Authorization: Bearer <jwt>`, tranne `/a
 | `/api/attivita/:id` | PATCH/DELETE | Voce di listino |
 | `/api/istruttori` | GET | Elenco istruttori |
 | `/api/istruttori/:id/attivita` | PUT | Abilitazioni di un istruttore |
-| `/api/incontri` | GET/POST | Elenco paginato / creazione |
+| `/api/incontri` | GET/POST | Elenco paginato (`anno` per l'anno solare, in AND con `da`/`a`) / creazione |
 | `/api/incontri/:id` | GET/PATCH/DELETE | Incontro |
 | `/api/incontri/rendiconta` | POST | Segna incontri come rendicontati (admin) |
 | `/api/voucher` | GET/POST | Voucher prepagati |
@@ -271,6 +271,9 @@ Backend (`/api`, tutte autenticate con `Authorization: Bearer <jwt>`, tranne `/a
 | `/api/documenti` | GET/POST | Ricevute emesse / emissione, di un socio (`socio_id` + `voci`) o libera (`intestatario` + `righe`) *(modulo ricevute)* |
 | `/api/documenti/:id` | GET | Scarica il PDF: admin o socio intestatario; le libere solo admin *(modulo ricevute)* |
 | `/api/impostazioni` | GET/PATCH | Quota di tesseramento, percentuale di ricarica, testi delle ricevute (admin) |
+| `/api/anni` | GET | Anni dal primo con dati a quello in corso, con lo stato di chiusura (ogni ruolo) |
+| `/api/anni/:anno/verifica-chiusura` | GET | Ciò che impedisce di chiudere l'anno (admin) |
+| `/api/anni/:anno/chiusura` | POST | Chiude un anno passato, definitivamente; poi le scritture datate in quell'anno rispondono 409 (admin) |
 | `/api/admin/users` | GET | Account con la scheda socio collegata |
 | `/api/admin/associa-viewer` | POST | Collega un account a una scheda socio |
 | `/api/admin/associa-viewer/:socioId` | DELETE | Scollega |

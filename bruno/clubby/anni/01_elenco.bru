@@ -1,0 +1,20 @@
+meta {
+  name: Elenco anni
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{base_url}}/api/anni
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token_admin}}
+}
+
+docs {
+  Ogni ruolo (spec 015). Anni dal primo con dati a quello in corso, dal più
+  recente: [{ anno, chiuso, chiuso_il? }].
+}

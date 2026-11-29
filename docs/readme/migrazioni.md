@@ -44,3 +44,7 @@ di usare la colonna (o la tabella), e va in produzione; in una release successiv
 elimina. Saltare il passaggio significa avere, per tutta la finestra fra migrazione e rollout — e per
 sempre, se il rollout fallisce — un'applicazione che interroga qualcosa che non c'è più.
 
+Un indice non rientra nella regola: nessun codice lo nomina, e sostituirlo non cambia cosa le query
+restituiscono. Per questo la `006_storico_per_anno.sql` (spec 015) elimina `idx_incontro_data` insieme alla
+creazione del suo sostituto `idx_incontro_data_creato`, eccezione dichiarata nella spec.
+

@@ -31,6 +31,7 @@ con `source` i file di questa cartella, nell'ordine in cui vanno eseguiti.
 | `06-chiusure.sh` | ciò che risulta già rendicontato |
 | `07-ricevuta-dimostrativa.sh` | le tre ricevute vere, con il PDF: le uniche voci già documentate |
 | `08-riepilogo.sh` | riepilogo finale, letto dal database |
+| `09-storico-per-anno.sh` | due anni passati a date assolute, il più vecchio chiuso (spec 015), con il suo riepilogo |
 
 ## Prerequisiti
 
@@ -153,6 +154,48 @@ primo rinnovo di Rinaldi: un rinnovo registrato prima che il numero si
 chiedesse, che nello storico compare con il trattino. I mai tesserati non hanno
 numero, e nella card La tua tessera della pagina Voucher compaiono come "Mai
 tesserato".
+
+### Storico per anno (spec 015)
+
+Gli altri passi datano "N giorni fa", quindi quasi tutto sta nell'anno in corso.
+`09-storico-per-anno.sh` usa invece date **assolute**, relative all'anno in cui
+gira il seed (A = anno in corso):
+
+| Anno | Stato | Cosa c'è |
+|---|---|---|
+| A-2 | **chiuso** (e chiusi anche gli anni prima, se ci sono dati) | ricariche, incontri, un rinnovo, tutti rendicontati e con la loro ricevuta, numerata in quell'anno |
+| A-1 | aperto | come sopra, più ciò che ne **blocca la chiusura**: due incontri di dicembre di Conti non rendicontati e una sua ricarica di dicembre senza ricevuta |
+
+Due soci senza account portano lo storico: **Anna Conti**, con voucher, e
+**Marta Galli**, che paga gli incontri a parte. In più Moretti e Bianchi hanno
+tre incontri dell'anno A-1, per vedere da socio e da istruttore che gli elenchi
+partono dall'anno in corso e tornano indietro con le date.
+
+Casi da provare:
+
+- **Elenchi sull'anno in corso** (R6): Incontri, Resoconto, Resoconti con lo
+  switch acceso e Ricevute emesse mostrano solo l'anno A; con Dal/Al nell'anno
+  A-1 o A-2 compaiono quelle righe.
+- **Viste "da fare"** (R7, R7-bis): i due incontri di dicembre di Conti sono le
+  prime righe di Resoconti (Bianchi, switch spento o acceso) e la sua ricarica
+  di dicembre in cima a Crea ricevuta, senza toccare i filtri. I sospesi vanno
+  dal più vecchio: in Crea ricevuta la prima riga è la voce di Galli dell'anno
+  chiuso (casella spenta), poi la ricarica di Conti.
+- **Anno chiuso** (R17): le righe dell'anno A-2 dicono "Anno chiuso" e non
+  hanno Modifica/Elimina; nello storico tesseramenti di Conti il rinnovo in
+  corso, datato A-2, non ha Correggi; in Crea ricevuta c'è una voce di Galli
+  dell'anno A-2 con la casella spenta. È uno stato anomalo, voluto: con il
+  modulo ricevute attivo la chiusura non lo permetterebbe, succede solo se
+  l'anno è stato chiuso a modulo spento. Per lo stesso motivo la chiusura
+  dell'anno A-2 è scritta sul database e non passa dall'API.
+- **Procedura di chiusura** (R19): Impostazioni, card Anni, "Chiudi l'anno" su
+  A-1 elenca i due incontri e la ricarica e non chiude; rendicontati gli
+  incontri ed emessa la ricevuta, la stessa procedura chiede conferma e chiude.
+- **Socio con storico** (R21): Conti e Galli non si eliminano.
+
+Le ricevute degli anni passati richiedono, come quelle dimostrative, `node` e il
+backend compilato; senza, il passo avvisa e l'anno A-1 avrà più voci da
+registrare.
 
 ### Abilitazioni e listino
 

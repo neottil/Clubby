@@ -1,7 +1,7 @@
 # Funzionalità
 
 
-- Gestione soci
+- Gestione soci; una scheda con storico (incontri, movimenti o tesseramenti) non si elimina
 - Gestione incontri, con note in testo semplice o in Markdown, filtrabili per attività e per periodo
 - Incontro di gruppo: più soci con gli stessi data, attività, costo e istruttore, una nota per
   ciascuno; si salva come un incontro per socio
@@ -28,6 +28,13 @@
 - Installabile come app sulla schermata Home di Android e iPhone (PWA), con nome, icona e colori del
   club, senza store: avviso quando esce una versione nuova, avviso offline, e la scelta di restare
   collegati sul dispositivo (spec 012)
+- Storico per anno (spec 015): Incontri, Resoconti e Ricevute emesse mostrano l'anno in corso
+  finché il filtro date è vuoto, e con un intervallo lo seguono in qualsiasi anno; le viste "da fare"
+  (Resoconti con i soli da rendicontare, Crea ricevuta) mostrano tutto ciò che resta, di ogni anno; in
+  Resoconti e Crea ricevuta i sospesi degli anni precedenti stanno in cima alla lista, dal più vecchio
+- Chiusura dell'anno dalla card Anni di Impostazioni: prima la verifica di incontri da rendicontare e
+  ricevute da registrare, poi la conferma. Un anno chiuso resta consultabile ma non si modifica più, e
+  non si riapre
 - Elenchi caricati a blocchi (incontri, movimenti, ricevute, soci, voucher, tesseramenti, account),
   con ricerca e ordinamento applicati dal server, per non scaricare tutto a ogni apertura
 
