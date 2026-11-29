@@ -1,4 +1,6 @@
 import { useEffect, type ReactNode } from 'react';
+import { X } from 'lucide-react';
+import BottoneIcona from './BottoneIcona';
 
 interface ModalProps {
   /** Titolo mostrato in testa alla card. Omesso, l'intestazione non viene resa. */
@@ -11,6 +13,12 @@ interface ModalProps {
   children: ReactNode;
   /** Contenuto della riga di azioni in fondo (tipicamente i bottoni). */
   footer?: ReactNode;
+  /**
+   * Mostra la X in alto a destra che chiude la modale (spec 016). Per le
+   * modali di sola lettura, al posto del vecchio bottone "Chiudi" in fondo;
+   * quelle con un form si chiudono con la X di Annulla accanto alla spunta.
+   */
+  conChiudi?: boolean;
 }
 
 /**
@@ -21,7 +29,7 @@ interface ModalProps {
  * sapere quando è montata: un listener registrato dalla pagina resterebbe
  * attivo anche a modale chiusa e intercetterebbe Esc destinato ad altro.
  */
-export default function Modal({ title, width = 360, onClose, children, footer }: ModalProps) {
+export default function Modal({ title, width = 360, onClose, children, footer, conChiudi }: ModalProps) {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     document.addEventListener('keydown', onKeyDown);
@@ -39,7 +47,14 @@ export default function Modal({ title, width = 360, onClose, children, footer }:
         aria-modal='true'
         aria-label={title}
       >
-        {title && <h3 style={styles.title}>{title}</h3>}
+        {(title || conChiudi) && (
+          <div style={styles.testata}>
+            {title ? <h3 style={styles.title}>{title}</h3> : <span />}
+            {conChiudi && (
+              <BottoneIcona icona={X} etichetta='Chiudi' onClick={onClose} style={styles.chiudi} />
+            )}
+          </div>
+        )}
         <div style={styles.body}>{children}</div>
         {footer && <div style={styles.actions}>{footer}</div>}
       </div>
@@ -61,7 +76,11 @@ const styles: Record<string, React.CSSProperties> = {
     maxHeight: 'calc(100vh - 32px)', display: 'flex', flexDirection: 'column',
     boxSizing: 'border-box',
   },
-  title: { margin: '0 0 16px', fontSize: 16, fontWeight: 700, flexShrink: 0 },
+  testata: { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 16, flexShrink: 0 },
+  title: { margin: 0, fontSize: 16, fontWeight: 700, alignSelf: 'center' },
+  // In alto a destra, fuori dal flusso del titolo: trasparente come la × degli
+  // avvisi, per non sembrare un'azione sul contenuto.
+  chiudi: { marginRight: -8, marginTop: -8, background: 'transparent', color: '#555' },
   body: { overflowY: 'auto', minHeight: 0 },
   actions: { display: 'flex', gap: 12, justifyContent: 'flex-end', marginTop: 16, flexShrink: 0 },
 };

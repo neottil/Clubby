@@ -1,7 +1,7 @@
 {
   "name": "clubby-frontend",
   "private": true,
-  "version": "2.15.0",
+  "version": "2.16.0",
   "type": "module",
   "scripts": {
     "predev": "node ../scripts/copia-branding.mjs frontend && node scripts/genera-icone.mjs",
@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@mdxeditor/editor": "^4.1.1",
+    "lucide-react": "^1.73.0",
     "react": "^19.1.1",
     "react-dom": "^19.1.1",
     "react-router-dom": "^7.7.0"

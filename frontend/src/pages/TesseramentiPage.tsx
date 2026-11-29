@@ -29,6 +29,8 @@ import CaricaAltri from '../components/CaricaAltri';
 import Etichetta from '../components/Etichetta';
 import IntestazioneOrdinabile from '../components/IntestazioneOrdinabile';
 import ApriRicevuta from '../components/ApriRicevuta';
+import BottoneIcona from '../components/BottoneIcona';
+import { Check, History, IdCard, Pencil, Plus, X } from 'lucide-react';
 import { euro, dataIso, oggiIso } from '../utils/formato';
 import Modal from '../components/Modal';
 import { config } from '../config';
@@ -345,8 +347,20 @@ function TesseramentiAdmin() {
                 <td style={styles.td}>
                   {/* Chi non è mai stato tesserato non ha niente da rinnovare: il
                       flusso è lo stesso, ma deve farsi trovare come primo tesseramento. */}
-                  <button style={styles.btnSmall} onClick={() => apriRinnovo(r)}>{r.stato === 'mai' ? 'Tessera' : 'Rinnova'}</button>
-                  <button style={styles.btnSmall} onClick={() => apriStorico(r)} disabled={r.rinnovi === 0}>Storico</button>
+                  {r.stato === 'mai' ? (
+                    <BottoneIcona icona={IdCard} etichetta={`Primo tesseramento di ${r.socioNome}`} onClick={() => apriRinnovo(r)} />
+                  ) : (
+                    // Stessa icona del primo tesseramento: il flusso è lo stesso,
+                    // e l'etichetta dice quale dei due è.
+                    <BottoneIcona icona={IdCard} etichetta={`Rinnova la tessera di ${r.socioNome}`} onClick={() => apriRinnovo(r)} />
+                  )}
+                  <BottoneIcona
+                    icona={History}
+                    etichetta={`Storico tesseramenti di ${r.socioNome}`}
+                    title={r.rinnovi === 0 ? 'Nessun rinnovo da mostrare' : undefined}
+                    onClick={() => apriStorico(r)}
+                    disabled={r.rinnovi === 0}
+                  />
                 </td>
               </tr>
             ))}
@@ -364,7 +378,7 @@ function TesseramentiAdmin() {
           onClose={() => setRinnovo(null)}
           footer={
             <>
-              <button style={styles.btnSecondary} onClick={() => setRinnovo(null)}>Annulla</button>
+              <BottoneIcona icona={X} etichetta='Annulla' onClick={() => setRinnovo(null)} />
               <button style={{ ...styles.btn, ...(confermaDisabilitata ? styles.btnDisabilitato : {}) }}
                 onClick={confermaRinnovo} disabled={confermaDisabilitata}>
                 {saving ? 'Salvataggio...' : rinnovo.riga.stato === 'mai' ? 'Conferma tesseramento' : 'Conferma rinnovo'}
@@ -417,7 +431,7 @@ function TesseramentiAdmin() {
         <Modal
           title={`Storico tesseramento - ${storico.riga.socioNome}`}
           onClose={() => setStorico(null)}
-          footer={<button style={styles.btnSecondary} onClick={() => setStorico(null)}>Chiudi</button>}
+          conChiudi
         >
           {erroreCorrezione && <Avviso tipo='errore' messaggio={erroreCorrezione} onChiudi={() => setErroreCorrezione('')} />}
           {storico.rinnovi === null ? (
@@ -452,19 +466,24 @@ function TesseramentiAdmin() {
                               autoFocus
                               onChange={e => setCorrezione({ id: t.id, numero: e.target.value })}
                             />
-                            <button
-                              style={{ ...styles.btnSmall, ...(saving || correzione.numero.trim() === '' ? styles.btnDisabilitato : {}) }}
+                            <BottoneIcona
+                              icona={Check}
+                              etichetta='Salva il numero di tessera'
                               onClick={confermaCorrezione}
-                              disabled={saving || correzione.numero.trim() === ''}>Salva</button>
-                            <button style={styles.btnSmall} onClick={() => { setCorrezione(null); setErroreCorrezione(''); }}>Annulla</button>
+                              disabled={saving || correzione.numero.trim() === ''}
+                            />
+                            <BottoneIcona icona={X} etichetta='Annulla la correzione' onClick={() => { setCorrezione(null); setErroreCorrezione(''); }} />
                           </>
                         ) : (
                           <>
                             {t.numero_tessera ?? '—'}
                             {inCorso && (
-                              <button style={{ ...styles.btnSmall, marginLeft: 8 }} onClick={() => setCorrezione({ id: t.id, numero: t.numero_tessera ?? '' })}>
-                                {t.numero_tessera ? 'Correggi' : 'Aggiungi'}
-                              </button>
+                              <BottoneIcona
+                                icona={t.numero_tessera ? Pencil : Plus}
+                                etichetta={t.numero_tessera ? 'Correggi il numero di tessera' : 'Aggiungi il numero di tessera'}
+                                onClick={() => setCorrezione({ id: t.id, numero: t.numero_tessera ?? '' })}
+                                style={{ marginLeft: 8 }}
+                              />
                             )}
                           </>
                         )}

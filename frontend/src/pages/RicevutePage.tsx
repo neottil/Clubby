@@ -37,6 +37,8 @@ import Etichetta from '../components/Etichetta';
 import Modal from '../components/Modal';
 import Tabs from '../components/Tabs';
 import ApriRicevuta from '../components/ApriRicevuta';
+import BottoneIcona from '../components/BottoneIcona';
+import { Plus, X } from 'lucide-react';
 import { nomeFileRicevuta, scaricaBlob, apriPdfBase64, pdfDaBase64 } from '../utils/ricevuta';
 import { euro, dataIso, oggiIso } from '../utils/formato';
 import { ui } from '../styles/ui';
@@ -415,9 +417,7 @@ function SchedaVoci({ api, soci, socioId, da, a }: SchedaVociProps) {
               </>
             ) : (
               <>
-                <button style={styles.btnSecondario} onClick={chiudiModale} disabled={inCorso}>
-                  Annulla
-                </button>
+                <BottoneIcona icona={X} etichetta='Annulla' onClick={chiudiModale} disabled={inCorso} />
                 <button
                   style={{ ...styles.btn, ...(causale.trim() ? {} : styles.btnSpento) }}
                   onClick={generaAnteprima}
@@ -597,9 +597,7 @@ function ModaleRicevutaLibera({ api, onChiudi, onEmessa }: {
           </>
         ) : (
           <>
-            <button style={styles.btnSecondario} onClick={onChiudi} disabled={inCorso}>
-              Annulla
-            </button>
+            <BottoneIcona icona={X} etichetta='Annulla' onClick={onChiudi} disabled={inCorso} />
             <button
               style={{ ...styles.btn, ...(motivoBlocco ? styles.btnSpento : {}) }}
               onClick={generaAnteprima}
@@ -694,25 +692,23 @@ function ModaleRicevutaLibera({ api, onChiudi, onEmessa }: {
                   placeholder='€'
                   aria-label={`Importo della riga ${i + 1}`}
                 />
-                <button
-                  style={styles.btnSmall}
+                <BottoneIcona
+                  icona={X}
+                  etichetta={`Togli la riga ${i + 1}`}
+                  title={righe.length === 1 ? 'Serve almeno una riga' : `Togli la riga ${i + 1}`}
                   onClick={() => setRighe(prev => prev.filter(x => x.chiave !== r.chiave))}
                   disabled={righe.length === 1}
-                  title={righe.length === 1 ? 'Serve almeno una riga' : 'Togli la riga'}
-                  aria-label={`Togli la riga ${i + 1}`}
-                >
-                  ✕
-                </button>
+                />
               </div>
             ))}
             <div style={styles.piedeRighe}>
-              <button
-                style={styles.btnSmall}
+              <BottoneIcona
+                icona={Plus}
+                etichetta='Aggiungi una riga'
+                title={righe.length >= MAX_RIGHE_LIBERE ? `Al massimo ${MAX_RIGHE_LIBERE} righe` : 'Aggiungi una riga'}
                 onClick={() => setRighe(prev => [...prev, rigaVuota()])}
                 disabled={righe.length >= MAX_RIGHE_LIBERE}
-              >
-                + Aggiungi riga
-              </button>
+              />
               <span>Totale <strong>{euro(totale)}</strong></span>
             </div>
           </div>

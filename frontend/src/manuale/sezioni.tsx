@@ -14,6 +14,11 @@
 import type { ReactNode } from 'react';
 import type { ModalitaRicarica, Moduli } from '../config';
 import ModalitaRicariche from './ModalitaRicariche';
+import {
+  CalendarX, ChevronsDown, Eye, HandCoins, History, IdCard, KeyRound, Link, List, Lock,
+  LockOpen, LogOut, Pencil, Plus, Trash2, Unlink, X,
+} from 'lucide-react';
+import Pulsante from './Pulsante';
 
 export interface ContestoManuale {
   admin: boolean;
@@ -73,20 +78,20 @@ export const SEZIONI: Sezione[] = [
           la pagina iniziale.
         </p>
         <p>
-          In fondo al menu trovi l'email con cui hai fatto l'accesso e il pulsante <strong>Esci</strong>.
+          In fondo al menu trovi l'email con cui hai fatto l'accesso e il pulsante <Pulsante icona={LogOut} nome='Esci' />.
           La pagina <strong>Info</strong> mostra le versioni dell'applicazione: è utile a chi ti dà assistenza,
           e si apre anche senza aver fatto l'accesso.
         </p>
         <p>
           Gli elenchi lunghi si caricano a blocchi: in fondo alla tabella un contatore dice quante righe
-          vedi sul totale, e <strong>Carica altri</strong> aggiunge le successive. Ricerca, filtri e totali
+          vedi sul totale, e <Pulsante icona={ChevronsDown} nome='Carica altri' /> aggiunge le successive. Ricerca, filtri e totali
           valgono sempre sull'intero elenco, non solo sulle righe già a video.
         </p>
         <p>
           Gli elenchi degli incontri e delle ricevute emesse partono dall'<strong>anno in corso</strong>:
           accanto alle date lo ricorda la scritta <strong>Senza date: solo il {new Date().getFullYear()}</strong>.
           Per un anno passato imposta <strong>Dal</strong> e <strong>Al</strong>: con le date l'elenco le
-          segue, in qualsiasi anno. <strong>Azzera date</strong> riporta all'anno in corso.
+          segue, in qualsiasi anno. <Pulsante icona={CalendarX} nome='Azzera date' /> riporta all'anno in corso.
         </p>
         <p>
           Quando il club chiude un anno, le sue righe restano consultabili ma non si modificano più: al posto
@@ -128,7 +133,7 @@ export const SEZIONI: Sezione[] = [
           Nella pagina di accesso, <strong>Resta collegato su questo dispositivo</strong> tiene aperta la
           sessione anche dopo aver chiuso l'app o il browser, fino a 30 giorni dall'ultimo utilizzo. Senza,
           la sessione si chiude con la scheda o con l'app. Non sceglierlo su un computer usato da altri.{' '}
-          <strong>Esci</strong> chiude la sessione su questo dispositivo, in tutte le schede aperte.
+          <Pulsante icona={LogOut} nome='Esci' /> chiude la sessione su questo dispositivo, in tutte le schede aperte.
         </p>
         <h4 style={stili.sottotitolo}>Aggiornamenti e connessione</h4>
         <p>
@@ -158,9 +163,9 @@ export const SEZIONI: Sezione[] = [
           l'<strong>Ultima ricarica</strong>, con data e importo.
         </p>
         <p>
-          Il pulsante <strong>Movimenti</strong> apre l'elenco di tutto ciò che è entrato e uscito: le{' '}
+          Il pulsante <Pulsante icona={List} nome='Movimenti' /> apre l'elenco di tutto ciò che è entrato e uscito: le{' '}
           <strong>ricariche</strong> (il credito acquistato, in positivo) e gli <strong>addebiti</strong>{' '}
-          (gli incontri pagati con il voucher, in negativo). Da un addebito si apre il dettaglio
+          (gli incontri pagati con il voucher, in negativo). Da un addebito, con <Pulsante icona={Eye} nome='Dettaglio incontro' />, si apre il dettaglio
           dell'incontro che lo ha generato. Se il club riconosce un credito in più sulle ricariche, sotto
           il credito ricevuto è indicato l'importo che hai pagato.
         </p>
@@ -190,7 +195,7 @@ export const SEZIONI: Sezione[] = [
         <p>
           La pagina <strong>Incontri</strong> elenca gli incontri a cui hai partecipato, in sola lettura:
           data, attività, istruttore e costo. Puoi cercare, filtrare per attività e per periodo, e ordinare
-          le colonne facendo clic sull'intestazione. Il pulsante <strong>Visualizza</strong> apre le note
+          le colonne facendo clic sull'intestazione. Il pulsante <Pulsante icona={Eye} nome='Visualizza' /> apre le note
           dell'incontro, quando ci sono.
         </p>
         {c.istruttore && (
@@ -295,7 +300,7 @@ export const SEZIONI: Sezione[] = [
           modifica o si elimina da solo.
         </p>
         <p>
-          Con <strong>Modifica</strong> ed <strong>Elimina</strong> correggi un incontro registrato per
+          Con <Pulsante icona={Pencil} nome='Modifica' /> ed <Pulsante icona={Trash2} nome='Elimina' /> correggi un incontro registrato per
           errore. I filtri per attività e periodo aggiornano numero e costo complessivo degli incontri,
           scritti nella riga dei filtri: è il conteggio del tuo lavoro nel periodo scelto.
         </p>
@@ -322,7 +327,7 @@ export const SEZIONI: Sezione[] = [
       <>
         <p>
           La pagina <strong>Soci</strong> è l'anagrafica: <strong>+ Nuovo socio</strong> crea una scheda,{' '}
-          <strong>Modifica</strong> ed <strong>Elimina</strong> la correggono o la tolgono. Una scheda socio
+          <Pulsante icona={Pencil} nome='Modifica' /> ed <Pulsante icona={Trash2} nome='Elimina' /> la correggono o la tolgono. Una scheda socio
           e un account sono due cose diverse: la scheda è la persona per l'associazione, l'account è il
           modo di entrare nell'applicazione. Si collegano dalle Impostazioni (vedi sotto).
         </p>
@@ -355,8 +360,8 @@ export const SEZIONI: Sezione[] = [
           finisce nelle ricevute.
         </p>
         <p>
-          Su ogni riga, <strong>Movimenti</strong> apre ricariche e addebiti del voucher, e{' '}
-          <strong>Ricarica</strong> registra un nuovo acquisto di credito. Gli addebiti non si inseriscono
+          Su ogni riga, <Pulsante icona={List} nome='Movimenti' /> apre ricariche e addebiti del voucher, e{' '}
+          <Pulsante icona={HandCoins} nome='Ricarica' /> registra un nuovo acquisto di credito. Gli addebiti non si inseriscono
           a mano: nascono dagli incontri. Se hai una scheda socio, il tuo voucher è nella card in cima.
         </p>
         <h4 style={stili.sottotitolo}>Modalità di ricarica</h4>
@@ -375,7 +380,7 @@ export const SEZIONI: Sezione[] = [
         del periodo filtrato. Li registri con <strong>+ Nuovo incontro</strong> scegliendo anche
         l'istruttore, anche come <strong>Incontro di gruppo</strong>: aggiungi un socio per volta con
         la sua nota, e <strong>Salva gruppo</strong> registra un incontro per ciascuno. Li correggi con{' '}
-        <strong>Modifica</strong> ed <strong>Elimina</strong>, finché non sono rendicontati o compresi
+        <Pulsante icona={Pencil} nome='Modifica' /> ed <Pulsante icona={Trash2} nome='Elimina' />, finché non sono rendicontati o compresi
         in una ricevuta.
       </p>
     ),
@@ -418,9 +423,9 @@ export const SEZIONI: Sezione[] = [
       <>
         <p>
           In <strong>Tesseramenti</strong> trovi la scadenza di ogni socio, con lo stato (attivo, in scadenza,
-          scaduto, mai tesserato) e il filtro per stato. <strong>Rinnova</strong> registra un rinnovo; per chi
-          non è mai stato tesserato lo stesso pulsante si chiama <strong>Tessera</strong> e registra il primo
-          tesseramento. Si indicano il <strong>Numero di tessera</strong> (obbligatorio: è quello della
+          scaduto, mai tesserato) e il filtro per stato. il pulsante con la tessera,{' '}
+          <Pulsante icona={IdCard} nome='Rinnova' />, registra un rinnovo; per chi non è mai stato tesserato
+          lo stesso pulsante si chiama <strong>Tessera</strong> e registra il primo tesseramento. Si indicano il <strong>Numero di tessera</strong> (obbligatorio: è quello della
           tessera nuova consegnata al socio), la data, la nuova scadenza e la quota, proposta dal valore configurato nelle
           Impostazioni e modificabile. La nuova scadenza deve seguire sia la data del rinnovo sia la scadenza
           precedente.
@@ -430,8 +435,8 @@ export const SEZIONI: Sezione[] = [
           all'altro, ma non si può assegnarlo a un altro.
         </p>
         <p>
-          <strong>Storico</strong> mostra i rinnovi passati. Sul tesseramento in corso — l'ultimo, se non è
-          scaduto — <strong>Correggi</strong> (o <strong>Aggiungi</strong>, se manca) cambia il numero di
+          <Pulsante icona={History} nome='Storico' /> mostra i rinnovi passati. Sul tesseramento in corso — l'ultimo, se non è
+          scaduto — <Pulsante icona={Pencil} nome='Correggi' /> (o <Pulsante icona={Plus} nome='Aggiungi' />, se manca) cambia il numero di
           tessera; date e quota non si modificano. I tesseramenti chiusi restano come sono: un socio scaduto
           prende il numero nuovo rinnovando. Anche un rinnovo di un anno chiuso non si corregge più: il
           numero di tessera di quell'anno resta quello.
@@ -475,7 +480,7 @@ export const SEZIONI: Sezione[] = [
           Per chi <strong>non è socio</strong>, ad esempio l'iscritto di un altro club a una gara, c'è il
           pulsante <strong>Ricevuta libera</strong> nella scheda Crea ricevuta. Scrivi l'
           <strong>Intestatario</strong> (una persona, un club, un ente), la <strong>Causale</strong> e le
-          righe con data, descrizione e importo: <strong>+ Aggiungi riga</strong> ne aggiunge una, la ✕ la
+          righe con data, descrizione e importo: <Pulsante icona={Plus} nome='Aggiungi una riga' /> ne aggiunge una, <Pulsante icona={X} nome='Togli la riga' /> la
           toglie, e il totale si aggiorna mentre scrivi. Poi anteprima e conferma, come per le altre.
         </p>
         <p>
@@ -514,7 +519,8 @@ export const SEZIONI: Sezione[] = [
           )}
           <li>
             <strong>Attività</strong>: il listino, con nome e costo proposto negli incontri. Un'attività già
-            usata non si cancella: si disattiva, e resta leggibile sugli incontri passati.
+            usata non si cancella: si disattiva con <Pulsante icona={Lock} nome='Disattiva' /> (e <Pulsante icona={LockOpen} nome='Riattiva' /> la rimette), e resta
+            leggibile sugli incontri passati.
           </li>
           <li>
             <strong>Abilitazioni degli istruttori</strong>: per ogni istruttore, le attività che può tenere.
@@ -522,7 +528,7 @@ export const SEZIONI: Sezione[] = [
           </li>
           <li>
             <strong>Anni</strong>: gli anni con dati e il loro stato. Su un anno passato,{' '}
-            <strong>Chiudi l'anno</strong> verifica prima che non resti niente da fare: se ci sono incontri da
+            <Pulsante icona={Lock} nome="Chiudi l'anno" /> verifica prima che non resti niente da fare: se ci sono incontri da
             rendicontare{c.moduli.ricevute && ' o voci da registrare in Ricevute'}, li elenca e non chiude.
             Altrimenti chiede conferma, e solo alla conferma chiude. Un anno chiuso resta consultabile, ma i
             suoi incontri, movimenti{c.moduli.tesseramento && ', tesseramenti'}
@@ -531,14 +537,14 @@ export const SEZIONI: Sezione[] = [
           </li>
           <li>
             <strong>Soci senza utente associato</strong>: le schede che non hanno ancora un account. Si
-            collegano con <strong>Collega socio</strong> dalla card successiva.
+            collegano con <Pulsante icona={Link} nome='Collega socio' /> dalla card successiva.
           </li>
           <li>
             <strong>Utenti - Soci</strong>: gli account. Qui colleghi o scolleghi la scheda socio
-            (<strong>Collega socio</strong>, <strong>Scollega</strong>), scegli il <strong>Ruolo</strong>{' '}
+            (<Pulsante icona={Link} nome='Collega socio' />, <Pulsante icona={Unlink} nome='Scollega' />), scegli il <strong>Ruolo</strong>{' '}
             (socio o istruttore), concedi il privilegio <strong>Admin</strong>, generi una password
-            temporanea con <strong>Azzera password</strong> e blocchi l'accesso con{' '}
-            <strong>Disattiva</strong>, senza cancellare dati. Ruolo e privilegio admin sono indipendenti: un
+            temporanea con <Pulsante icona={KeyRound} nome='Azzera password' /> e blocchi l'accesso con{' '}
+            <Pulsante icona={Lock} nome='Disattiva' /> (e <Pulsante icona={LockOpen} nome='Riattiva' /> lo ridà), senza cancellare dati. Ruolo e privilegio admin sono indipendenti: un
             istruttore può essere admin. Non puoi togliere a te stesso il privilegio admin né disattivarti.
           </li>
         </ul>

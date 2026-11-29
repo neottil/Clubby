@@ -31,3 +31,23 @@ a:focus-visible {
 input, select, textarea {
   font-family: inherit;
 }
+
+/*
+ * Icona che gira mentre un'azione è in corso (spec 016: "Carica altri").
+ * Gli stili inline non hanno @keyframes, per questo sta qui. Con la riduzione
+ * del movimento attiva l'icona resta ferma: lo stato lo dice comunque
+ * aria-busy sul bottone.
+ */
+@keyframes clubby-gira {
+  to { transform: rotate(360deg); }
+}
+
+.icona-gira {
+  animation: clubby-gira 1s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .icona-gira {
+    animation: none;
+  }
+}

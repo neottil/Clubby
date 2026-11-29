@@ -8,6 +8,10 @@ import TableScroll from '../components/TableScroll';
 import Avviso from '../components/Avviso';
 import CaricaAltri from '../components/CaricaAltri';
 import IntestazioneOrdinabile from '../components/IntestazioneOrdinabile';
+import BottoneIcona from '../components/BottoneIcona';
+import Conferma from '../components/Conferma';
+import { useConferma } from '../hooks/useConferma';
+import { Check, LoaderCircle, Pencil, Trash2, X } from 'lucide-react';
 import { dataIso } from '../utils/formato';
 import { config } from '../config';
 import { ui } from '../styles/ui';
@@ -85,15 +89,20 @@ export default function SociPage() {
     }
   };
 
-  const remove = async (id: string) => {
-    if (!confirm('Eliminare questo socio?')) return;
-    try {
-      await api.deleteSocio(id);
-      elenco.ricarica();
-    } catch (e) {
-      setError(messaggioErrore(e));
-    }
-  };
+  const conferma = useConferma();
+  const chiediEliminazione = (s: Socio) => conferma.chiedi({
+    titolo: 'Elimina socio',
+    testo: [<>Eliminare la scheda di <strong>{s.nome} {s.cognome}</strong>? Non si può annullare.</>],
+    etichetta: 'Elimina',
+    esegui: async () => {
+      try {
+        await api.deleteSocio(s.id);
+        elenco.ricarica();
+      } catch (e) {
+        setError(messaggioErrore(e));
+      }
+    },
+  });
 
   // Un istruttore riceve dal backend il solo nominativo: recapiti e data di
   // iscrizione non arrivano proprio, e mostrarne le colonne significherebbe
@@ -156,10 +165,15 @@ export default function SociPage() {
             </div>
           ))}
           <div style={styles.formActions}>
-            <button style={styles.btnSecondary} onClick={() => setShowForm(false)}>Annulla</button>
-            <button style={styles.btn} onClick={save} disabled={saving}>
-              {saving ? 'Salvataggio...' : 'Salva'}
-            </button>
+            <BottoneIcona icona={X} etichetta='Annulla' onClick={() => setShowForm(false)} />
+            <BottoneIcona
+              icona={saving ? LoaderCircle : Check}
+              variante='primario'
+              etichetta={saving ? 'Salvataggio in corso' : 'Salva il socio'}
+              onClick={save}
+              disabled={saving}
+              inCorso={saving}
+            />
           </div>
         </div>
       )}
@@ -189,8 +203,8 @@ export default function SociPage() {
                 )}
                 {user?.isAdmin && (
                   <td style={styles.td}>
-                    <button style={styles.btnSmall} onClick={() => openEdit(s)}>Modifica</button>
-                    <button style={{ ...styles.btnSmall, ...styles.btnDanger }} onClick={() => remove(s.id)}>Elimina</button>
+                    <BottoneIcona icona={Pencil} etichetta={`Modifica ${s.nome} ${s.cognome}`} onClick={() => openEdit(s)} />
+                    <BottoneIcona icona={Trash2} variante='pericolo' etichetta={`Elimina ${s.nome} ${s.cognome}`} onClick={() => chiediEliminazione(s)} />
                   </td>
                 )}
               </tr>
@@ -203,6 +217,8 @@ export default function SociPage() {
         <p style={styles.empty}>{filter ? 'Nessun socio corrisponde alla ricerca.' : 'Nessun socio presente.'}</p>
       )}
       <CaricaAltri caricati={elenco.righe.length} totale={elenco.totale} inCaricamento={elenco.loadingMore} onCaricaAltri={elenco.caricaAltri} />
+
+      <Conferma stato={conferma} />
     </div>
   );
 }

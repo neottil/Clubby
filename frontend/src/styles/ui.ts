@@ -37,6 +37,16 @@ export const ui = {
   btnSecondary: { background: '#e5e7eb', color: '#333', border: 'none', borderRadius: 8, padding: '8px 20px', minHeight: 40, cursor: 'pointer', fontWeight: 600 },
   btnSmall: { background: '#e5e7eb', border: 'none', borderRadius: 6, padding: '8px 14px', minHeight: 40, cursor: 'pointer', fontSize: 13, marginRight: 6 },
   btnDanger: { background: '#fee', color: theme.danger },
+  // Bottone a sola icona (spec 016): quadrato da 40px come l'altezza dei
+  // bottoni a testo, stesso sfondo di btnSmall. Con due icone (Rinnova) si
+  // allarga quanto serve. Si usa tramite il componente BottoneIcona.
+  btnIcona: {
+    display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 2,
+    minWidth: 40, height: 40, padding: '0 10px', boxSizing: 'border-box',
+    background: '#e5e7eb', color: '#333', border: 'none', borderRadius: 6,
+    cursor: 'pointer', marginRight: 6, verticalAlign: 'middle',
+  },
+  btnIconaPrimario: { background: theme.primary, color: theme.primaryText },
 
   // Form
   formCard: { background: '#fff', borderRadius: 12, padding: 24, marginBottom: 24, boxShadow: '0 2px 12px rgba(0,0,0,0.08)' },

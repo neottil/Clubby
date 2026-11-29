@@ -1,4 +1,5 @@
-import { ui } from '../styles/ui';
+import BottoneIcona from './BottoneIcona';
+import { ChevronsDown, LoaderCircle } from 'lucide-react';
 
 interface CaricaAltriProps {
   /** Righe già mostrate. */
@@ -11,8 +12,9 @@ interface CaricaAltriProps {
 
 /**
  * Piede di un elenco caricato a blocchi: dice a che punto si è del totale e,
- * se c'è dell'altro, offre "Carica altri". Il contatore evita che "Carica
- * altri" sembri un pozzo senza fondo. Non mostra nulla a elenco vuoto.
+ * se c'è dell'altro, offre "Carica altri" (una doppia freccia in giù, spec
+ * 016). Il contatore evita che "Carica altri" sembri un pozzo senza fondo, e
+ * accanto alla freccia dice anche di che cosa si tratta. Non mostra nulla a elenco vuoto.
  */
 export default function CaricaAltri({ caricati, totale, inCaricamento, onCaricaAltri }: CaricaAltriProps) {
   if (caricati === 0) return null;
@@ -21,9 +23,14 @@ export default function CaricaAltri({ caricati, totale, inCaricamento, onCaricaA
     <div style={styles.paginazione}>
       <span style={styles.conteggio}>{caricati} di {totale}</span>
       {caricati < totale && (
-        <button style={ui.btnSecondary} onClick={onCaricaAltri} disabled={inCaricamento}>
-          {inCaricamento ? 'Caricamento...' : 'Carica altri'}
-        </button>
+        <BottoneIcona
+          icona={inCaricamento ? LoaderCircle : ChevronsDown}
+          etichetta={inCaricamento ? 'Caricamento in corso' : 'Carica altri'}
+          onClick={onCaricaAltri}
+          disabled={inCaricamento}
+          inCorso={inCaricamento}
+          style={{ marginRight: 0 }}
+        />
       )}
     </div>
   );

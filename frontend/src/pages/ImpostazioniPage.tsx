@@ -10,6 +10,10 @@ import { euro } from '../utils/formato';
 import SocioSelect from '../components/SocioSelect';
 import CardCollassabile from '../components/CardCollassabile';
 import CardAnni from '../components/CardAnni';
+import BottoneIcona from '../components/BottoneIcona';
+import Conferma from '../components/Conferma';
+import { useConferma } from '../hooks/useConferma';
+import { Check, KeyRound, Link, Lock, LockOpen, Pencil, Plus, Trash2, Unlink, X } from 'lucide-react';
 import Modal from '../components/Modal';
 import { theme } from '../theme';
 import { config } from '../config';
@@ -61,6 +65,8 @@ export default function ImpostazioniPage() {
   // smonterebbe le card, richiudendole e perdendo quanto aperto dall'admin.
   const [caricato, setCaricato]           = useState(false);
   const [error, setError]                 = useState('');
+  // Una sola modale di conferma per account e attività (spec 016).
+  const conferma = useConferma();
   const [successMsg, setSuccessMsg]       = useState('');
   // Password temporanea appena generata: mostrata una sola volta, non è più
   // recuperabile dopo (a database c'è solo il suo hash).
@@ -151,20 +157,24 @@ export default function ImpostazioniPage() {
   };
 
   /** Scollega l'account dal socio. Lo stato dell'account non viene toccato. */
-  const scollega = async (u: UtenteRegistrato) => {
-    if (!u.socio_id) return;
-    if (!confirm(
-      `Scollegare ${u.email} dalla scheda di ${nominativo(u) ?? 'questo socio'}?\n\n` +
-      'La scheda resta con tutti i suoi dati, pronta per un altro account. ' +
-      'L\'account resta attivo ma non vedrà più alcun dato finché non lo colleghi a una scheda.'
-    )) return;
-    setError('');
-    try {
-      await api.disassociaViewer(u.socio_id);
-      setSuccessMsg(`${u.email}: account scollegato`);
-      load();
-    } catch (e) { setError(messaggioErrore(e)); }
-  };
+  const scollega = (u: UtenteRegistrato) => conferma.chiedi({
+    titolo: 'Scollega account',
+    testo: [
+      <>Scollegare <strong>{u.email}</strong> dalla scheda di <strong>{nominativo(u) ?? 'questo socio'}</strong>?</>,
+      "La scheda resta con tutti i suoi dati, pronta per un altro account. L'account resta attivo ma " +
+        'non vedrà più alcun dato finché non lo colleghi a una scheda.',
+    ],
+    etichetta: 'Scollega',
+    esegui: async () => {
+      if (!u.socio_id) return;
+      setError('');
+      try {
+        await api.disassociaViewer(u.socio_id);
+        setSuccessMsg(`${u.email}: account scollegato`);
+        load();
+      } catch (e) { setError(messaggioErrore(e)); }
+    },
+  });
 
   /**
    * Disattiva o riattiva un account.
@@ -174,35 +184,48 @@ export default function ImpostazioniPage() {
    * Il collegamento alla scheda socio non viene toccato: se va sciolto, lo
    * decide l'admin con "Scollega".
    */
-  const cambiaAttivo = async (u: UtenteRegistrato) => {
-    const messaggio = u.attivo
-      ? `Disattivare l'account ${u.email}?\n\n` +
-        `Non potrà più accedere e le sue sessioni verranno chiuse. ` +
-        (u.socio_id ? `Resterà collegato alla scheda di ${nominativo(u)}. ` : '') +
-        `Nessun dato viene cancellato.`
-      : `Riattivare l'account ${u.email}?\n\nPotrà di nuovo accedere.`;
+  const cambiaAttivo = (u: UtenteRegistrato) => conferma.chiedi({
+    titolo: u.attivo ? 'Disattiva account' : 'Riattiva account',
+    testo: u.attivo
+      ? [
+          <>Disattivare l'account <strong>{u.email}</strong>?</>,
+          'Non potrà più accedere e le sue sessioni verranno chiuse. ' +
+            (u.socio_id ? `Resterà collegato alla scheda di ${nominativo(u)}. ` : '') +
+            'Nessun dato viene cancellato.',
+        ]
+      : [<>Riattivare l'account <strong>{u.email}</strong>?</>, 'Potrà di nuovo accedere.'],
+    etichetta: u.attivo ? 'Disattiva' : 'Riattiva',
+    variante: u.attivo ? 'pericolo' : 'primario',
+    esegui: async () => {
+      setError('');
+      try {
+        await api.cambiaAttivo(u.id, !u.attivo);
+        setSuccessMsg(`${u.email}: account ${u.attivo ? 'disattivato' : 'riattivato'}`);
+        load();
+      } catch (e) { setError(messaggioErrore(e)); }
+    },
+  });
 
-    if (!confirm(messaggio)) return;
-    setError('');
-    try {
-      await api.cambiaAttivo(u.id, !u.attivo);
-      setSuccessMsg(`${u.email}: account ${u.attivo ? 'disattivato' : 'riattivato'}`);
-      load();
-    } catch (e) { setError(messaggioErrore(e)); }
-  };
-
-  const cambiaRuolo = async (u: UtenteRegistrato, ruolo: Ruolo) => {
+  const cambiaRuolo = (u: UtenteRegistrato, ruolo: Ruolo) => {
     if (ruolo === u.ruolo) return;
     // Cambiare ruolo chiude le sessioni aperte dell'interessato: il ruolo sta
     // dentro il token, e finché quello vecchio non scade porterebbe ancora i
-    // permessi di prima.
-    if (!confirm(`Assegnare a ${u.email} il ruolo "${ruolo}"? Dovrà rifare l'accesso.`)) return;
-    setError('');
-    try {
-      await api.impostaRuolo(u.id, ruolo);
-      setSuccessMsg(`${u.email}: ruolo ${ruolo}`);
-      load();
-    } catch (e) { setError(messaggioErrore(e)); }
+    // permessi di prima. Annullando, la tendina resta sul ruolo di prima
+    // perché il valore mostrato è quello dell'utente, non la scelta.
+    conferma.chiedi({
+      titolo: 'Cambia ruolo',
+      testo: [<>Assegnare a <strong>{u.email}</strong> il ruolo <strong>{ruolo}</strong>?</>, "Dovrà rifare l'accesso."],
+      etichetta: 'Cambia ruolo',
+      variante: 'primario',
+      esegui: async () => {
+        setError('');
+        try {
+          await api.impostaRuolo(u.id, ruolo);
+          setSuccessMsg(`${u.email}: ruolo ${ruolo}`);
+          load();
+        } catch (e) { setError(messaggioErrore(e)); }
+      },
+    });
   };
 
   /**
@@ -210,33 +233,42 @@ export default function ImpostazioniPage() {
    * può togliere: la casella è bloccata sulla propria riga, e l'authorizer lo
    * rifiuta comunque.
    */
-  const cambiaAdmin = async (u: UtenteRegistrato, admin: boolean) => {
-    const messaggio = admin
-      ? `Concedere a ${u.email} il privilegio di amministratore? Dovrà rifare l'accesso.`
-      : `Togliere a ${u.email} il privilegio di amministratore? Dovrà rifare l'accesso.`;
-    if (!confirm(messaggio)) return;
-    setError('');
-    try {
-      await api.impostaAdmin(u.id, admin);
-      setSuccessMsg(`${u.email}: ${admin ? 'ora è amministratore' : 'non è più amministratore'}`);
-      load();
-    } catch (e) { setError(messaggioErrore(e)); }
-  };
+  const cambiaAdmin = (u: UtenteRegistrato, admin: boolean) => conferma.chiedi({
+    titolo: admin ? 'Concedi amministratore' : 'Togli amministratore',
+    testo: [
+      <>{admin ? 'Concedere a' : 'Togliere a'} <strong>{u.email}</strong> il privilegio di amministratore?</>,
+      "Dovrà rifare l'accesso.",
+    ],
+    etichetta: admin ? 'Concedi' : 'Togli',
+    variante: admin ? 'primario' : 'pericolo',
+    esegui: async () => {
+      setError('');
+      try {
+        await api.impostaAdmin(u.id, admin);
+        setSuccessMsg(`${u.email}: ${admin ? 'ora è amministratore' : 'non è più amministratore'}`);
+        load();
+      } catch (e) { setError(messaggioErrore(e)); }
+    },
+  });
 
-  const resetPassword = async (u: UtenteRegistrato) => {
-    if (!confirm(
-      `Azzerare la password di ${u.email}?\n\n` +
-      `Verrà generata una password temporanea da consegnare all'interessato, ` +
-      `che dovrà sostituirla al primo accesso. Le sessioni aperte verranno chiuse.`
-    )) return;
-    setError('');
-    try {
-      const esito = await api.resetPassword({ utente_id: u.id });
-      setPasswordTemporanea({ email: u.email, password: esito.password_temporanea });
-      setSuccessMsg('');
-      load();
-    } catch (e) { setError(messaggioErrore(e)); }
-  };
+  const resetPassword = (u: UtenteRegistrato) => conferma.chiedi({
+    titolo: 'Azzera password',
+    testo: [
+      <>Azzerare la password di <strong>{u.email}</strong>?</>,
+      "Verrà generata una password temporanea da consegnare all'interessato, " +
+        'che dovrà sostituirla al primo accesso. Le sessioni aperte verranno chiuse.',
+    ],
+    etichetta: 'Azzera',
+    esegui: async () => {
+      setError('');
+      try {
+        const esito = await api.resetPassword({ utente_id: u.id });
+        setPasswordTemporanea({ email: u.email, password: esito.password_temporanea });
+        setSuccessMsg('');
+        load();
+      } catch (e) { setError(messaggioErrore(e)); }
+    },
+  });
 
   // -------------------------------------------------------------
   // Tesseramento
@@ -355,19 +387,23 @@ export default function ImpostazioniPage() {
   // L'eliminazione è definitiva, ed è permessa solo per un'attività mai usata
   // (tipicamente creata per errore): con incontri collegati il backend la
   // rifiuta, così lo storico non perde mai il riferimento.
-  const eliminaAttivita = async (a: Attivita) => {
-    if (!confirm(
-      `Eliminare definitivamente l'attività "${a.nome}"?\n\n` +
-      `È possibile solo se non è mai stata usata in un incontro. ` +
-      `Se è già stata usata, disattivala: sparirà dalle scelte ma resterà nello storico.`
-    )) return;
-    setError('');
-    try {
-      await api.deleteAttivita(a.id);
-      setSuccessMsg(`"${a.nome}" eliminata`);
-      load();
-    } catch (e) { setError(messaggioErrore(e)); }
-  };
+  const eliminaAttivita = (a: Attivita) => conferma.chiedi({
+    titolo: 'Elimina attività',
+    testo: [
+      <>Eliminare definitivamente l'attività <strong>{a.nome}</strong>?</>,
+      'È possibile solo se non è mai stata usata in un incontro. Se è già stata usata, disattivala: ' +
+        'sparirà dalle scelte ma resterà nello storico.',
+    ],
+    etichetta: 'Elimina',
+    esegui: async () => {
+      setError('');
+      try {
+        await api.deleteAttivita(a.id);
+        setSuccessMsg(`"${a.nome}" eliminata`);
+        load();
+      } catch (e) { setError(messaggioErrore(e)); }
+    },
+  });
 
   /**
    * Abilita o disabilita un'attività per un istruttore. L'API sostituisce
@@ -455,11 +491,13 @@ export default function ImpostazioniPage() {
                 />
               </div>
               <div style={{ alignSelf: 'flex-end' }}>
-                <button
-                  style={styles.btn}
+                <BottoneIcona
+                  icona={Check}
+                  variante='primario'
+                  etichetta='Salva la percentuale'
                   onClick={salvaPercentuale}
                   disabled={percentualeRicarica === '' || Number(percentualeRicarica) < 0 || Number(percentualeRicarica) > 100}
-                >Salva</button>
+                />
               </div>
             </div>
           </>
@@ -488,17 +526,17 @@ export default function ImpostazioniPage() {
                       <td style={styles.td}>{euro(t.importo)}</td>
                       <td style={styles.td}>{euro(t.valore)}</td>
                       <td style={styles.td}>
-                        <button
-                          style={styles.btnTaglio}
+                        <BottoneIcona
+                          icona={X}
+                          etichetta={`Rimuovi il taglio da ${euro(t.importo)}`}
                           onClick={() => rimuoviTaglio(t.id)}
-                          aria-label={`Rimuovi il taglio da ${euro(t.importo)}`}
-                          title='Rimuovi'
-                        >−</button>
+                          style={styles.btnTaglio}
+                        />
                       </td>
                     </tr>
                   ))}
                   {/* Riga di inserimento in fondo alla tabella, con le stesse
-                      colonne: il "+" sta dove starà il "−" della riga una volta
+                      colonne: il "+" sta dove starà la X della riga una volta
                       aggiunta. */}
                   <tr>
                     <td style={styles.td}>
@@ -520,13 +558,14 @@ export default function ImpostazioniPage() {
                       />
                     </td>
                     <td style={styles.td}>
-                      <button
-                        style={{ ...styles.btnTaglio, ...styles.btnPrimarioSmall }}
+                      <BottoneIcona
+                        icona={Plus}
+                        variante='primario'
+                        etichetta='Aggiungi il taglio'
                         onClick={aggiungiTaglio}
                         disabled={!taglioCompleto}
-                        aria-label='Aggiungi il taglio'
-                        title='Aggiungi'
-                      >+</button>
+                        style={styles.btnTaglio}
+                      />
                     </td>
                   </tr>
                 </tbody>
@@ -556,11 +595,13 @@ export default function ImpostazioniPage() {
             />
           </div>
           <div style={{ alignSelf: 'flex-end' }}>
-            <button
-              style={styles.btn}
+            <BottoneIcona
+              icona={Check}
+              variante='primario'
+              etichetta='Salva la quota'
               onClick={salvaQuota}
               disabled={quotaTesseramento === '' || Number(quotaTesseramento) < 0}
-            >Salva</button>
+            />
           </div>
         </div>
       </CardCollassabile>
@@ -601,7 +642,12 @@ export default function ImpostazioniPage() {
             />
           </div>
           <div>
-            <button style={styles.btn} onClick={salvaTestiRicevuta}>Salva</button>
+            <BottoneIcona
+              icona={Check}
+              variante='primario'
+              etichetta='Salva i testi della ricevuta'
+              onClick={salvaTestiRicevuta}
+            />
           </div>
         </div>
         <p style={styles.hint}>
@@ -644,7 +690,13 @@ export default function ImpostazioniPage() {
             />
           </div>
           <div style={{ alignSelf: 'flex-end' }}>
-            <button style={styles.btn} onClick={creaAttivita} disabled={!nuovaAttivita.nome.trim()}>Aggiungi</button>
+            <BottoneIcona
+              icona={Plus}
+              variante='primario'
+              etichetta="Aggiungi l'attività"
+              onClick={creaAttivita}
+              disabled={!nuovaAttivita.nome.trim()}
+            />
           </div>
         </div>
 
@@ -683,29 +735,34 @@ export default function ImpostazioniPage() {
                     <td style={styles.td}>
                       {inModifica ? (
                         <>
-                          <button style={styles.btnSmall} onClick={salvaAttivita}>Salva</button>
-                          <button style={styles.btnSmall} onClick={() => setAttivitaInModifica(null)}>Annulla</button>
+                          <BottoneIcona icona={Check} etichetta={`Salva ${a.nome}`} onClick={salvaAttivita} />
+                          <BottoneIcona icona={X} etichetta='Annulla la modifica' onClick={() => setAttivitaInModifica(null)} />
                         </>
                       ) : (
                         <>
-                          <button
-                            style={styles.btnSmall}
+                          <BottoneIcona
+                            icona={Pencil}
+                            etichetta={`Modifica ${a.nome}`}
                             onClick={() => setAttivitaInModifica({ id: a.id, nome: a.nome, costo_default: String(a.costo_default) })}
-                          >Modifica</button>
-                          <button
-                            style={styles.btnSmall}
-                            onClick={() => cambiaStatoAttivita(a)}
+                          />
+                          {/* Stesso lucchetto degli account: togliere dall'uso
+                              senza cancellare ha lo stesso segno ovunque. */}
+                          <BottoneIcona
+                            icona={a.attiva ? Lock : LockOpen}
+                            variante={a.attiva ? 'pericolo' : 'normale'}
+                            etichetta={a.attiva ? `Disattiva ${a.nome}` : `Riattiva ${a.nome}`}
                             title={a.attiva
-                              ? 'Toglie l\'attività dalle scelte dei nuovi incontri; resta nello storico'
-                              : 'Rende di nuovo l\'attività selezionabile nei nuovi incontri'}
-                          >
-                            {a.attiva ? 'Disattiva' : 'Riattiva'}
-                          </button>
-                          <button
-                            style={{ ...styles.btnSmall, ...styles.btnDanger }}
+                              ? `Disattiva ${a.nome}: toglie l'attività dalle scelte dei nuovi incontri; resta nello storico`
+                              : `Riattiva ${a.nome}: rende di nuovo l'attività selezionabile nei nuovi incontri`}
+                            onClick={() => cambiaStatoAttivita(a)}
+                          />
+                          <BottoneIcona
+                            icona={Trash2}
+                            variante='pericolo'
+                            etichetta={`Elimina ${a.nome}`}
+                            title={`Elimina ${a.nome}: cancella definitivamente, solo per attività mai usate in un incontro`}
                             onClick={() => eliminaAttivita(a)}
-                            title='Cancella definitivamente: solo per attività mai usate in un incontro'
-                          >Elimina</button>
+                          />
                         </>
                       )}
                     </td>
@@ -870,30 +927,32 @@ export default function ImpostazioniPage() {
                     </td>
                     <td style={{ ...styles.td, whiteSpace: 'nowrap' }}>
                       {u.socio_id ? (
-                        <button style={styles.btnSmall} onClick={() => scollega(u)}>Scollega</button>
+                        <BottoneIcona icona={Unlink} etichetta={`Scollega ${u.email} dal socio`} onClick={() => scollega(u)} />
                       ) : (
-                        <button
-                          style={{ ...styles.btnSmall, ...(collegabile ? styles.btnPrimarioSmall : {}) }}
-                          onClick={() => apriCollegamento(u)}
-                          disabled={!collegabile}
+                        <BottoneIcona
+                          icona={Link}
+                          variante={collegabile ? 'primario' : 'normale'}
+                          etichetta={`Collega ${u.email} a un socio`}
                           title={!u.attivo
                             ? 'Riattiva l\'account prima di collegarlo'
                             : sociSenzaAccount.length === 0 ? 'Nessuna scheda socio libera' : undefined}
-                        >Collega socio</button>
+                          onClick={() => apriCollegamento(u)}
+                          disabled={!collegabile}
+                        />
                       )}
-                      <button style={styles.btnSmall} onClick={() => resetPassword(u)}>Azzera password</button>
+                      <BottoneIcona icona={KeyRound} etichetta={`Azzera la password di ${u.email}`} onClick={() => resetPassword(u)} />
                       {/* Un admin non può spegnere sé stesso: si chiuderebbe
                           fuori dalla porta con la chiave dentro. */}
                       {u.id !== user?.sub && (
-                        <button
-                          style={{ ...styles.btnSmall, ...(u.attivo ? styles.btnDanger : {}) }}
-                          onClick={() => cambiaAttivo(u)}
+                        <BottoneIcona
+                          icona={u.attivo ? Lock : LockOpen}
+                          variante={u.attivo ? 'pericolo' : 'normale'}
+                          etichetta={u.attivo ? `Disattiva l'account ${u.email}` : `Riattiva l'account ${u.email}`}
                           title={u.attivo
-                            ? 'Blocca l\'accesso e chiude le sessioni; nessun dato viene cancellato'
-                            : 'Consente di nuovo l\'accesso'}
-                        >
-                          {u.attivo ? 'Disattiva' : 'Riattiva'}
-                        </button>
+                            ? `Disattiva l'account ${u.email}: blocca l'accesso e chiude le sessioni; nessun dato viene cancellato`
+                            : `Riattiva l'account ${u.email}: consente di nuovo l'accesso`}
+                          onClick={() => cambiaAttivo(u)}
+                        />
                       )}
                     </td>
                   </tr>
@@ -906,17 +965,17 @@ export default function ImpostazioniPage() {
         <CaricaAltri caricati={elencoUtenti.righe.length} totale={elencoUtenti.totale} inCaricamento={elencoUtenti.loadingMore} onCaricaAltri={elencoUtenti.caricaAltri} />
       </CardCollassabile>
 
+      <Conferma stato={conferma} />
+
       {collegamento && (
         <Modal
           title={`Collega ${collegamento.utente.email}`}
-          onClose={() => setCollegamento(null)}
+          onClose={() => { if (!saving) setCollegamento(null); }}
+          conChiudi
           footer={
-            <>
-              <button style={styles.btnSecondary} onClick={() => setCollegamento(null)}>Annulla</button>
-              <button style={styles.btn} onClick={confermaCollegamento} disabled={saving || !collegamento.socio_id}>
-                {saving ? 'Collegamento...' : 'Collega'}
-              </button>
-            </>
+            <button style={styles.btn} onClick={confermaCollegamento} disabled={saving || !collegamento.socio_id}>
+              {saving ? 'Collegamento...' : 'Collega'}
+            </button>
           }
         >
           <p style={styles.hint}>
@@ -948,12 +1007,11 @@ const styles: Record<string, React.CSSProperties> = {
   hint: { color: '#666', fontSize: 13, margin: '0 0 16px', lineHeight: 1.5 },
   row: { display: 'flex', gap: 16, alignItems: 'flex-start', flexWrap: 'wrap' },
   btn: { background: theme.primary, color: theme.primaryText, border: 'none', borderRadius: 8, padding: '8px 20px', minHeight: 40, cursor: 'pointer', fontWeight: 600, whiteSpace: 'nowrap' },
-  btnPrimarioSmall: { background: theme.primary, color: theme.primaryText, fontWeight: 600 },
-  // Quadrato: "+" e "−" occupano lo stesso spazio, così la riga non si sposta
+  // Quadrato: + e X occupano lo stesso spazio, così la riga non si sposta
   // quando il bottone cambia di significato una volta salvato il taglio.
   btnTaglio: {
-    width: 36, height: 36, borderRadius: 8, border: '1px solid #e5e7eb',
-    background: '#f8fafc', cursor: 'pointer', fontSize: 20, lineHeight: 1,
+    width: 36, minWidth: 36, height: 36, padding: 0, marginRight: 0,
+    borderRadius: 8, border: '1px solid #e5e7eb',
   },
   table: { width: '100%', borderCollapse: 'collapse' },
   trDaCollegare: { background: '#fffbeb' },

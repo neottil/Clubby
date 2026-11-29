@@ -5,8 +5,9 @@
  * lo stesso intervallo. Costo: in sviluppo l'hot reload ricarica il modulo
  * intero invece del solo componente.
  */
-import { theme } from '../theme';
 import { dataIso } from '../utils/formato';
+import BottoneIcona from './BottoneIcona';
+import { CalendarX } from 'lucide-react';
 
 interface DateRangeFilterProps {
   from: string;
@@ -58,13 +59,11 @@ export default function DateRangeFilter({ from, to, onFromChange, onToChange, no
           suggerirebbe che ci sia qualcosa da azzerare anche quando non c'è. */}
       {!attivo && nota && <span style={styles.nota}>{nota}</span>}
       {attivo && (
-        <button
-          type='button'
-          style={styles.reset}
+        <BottoneIcona
+          icona={CalendarX}
+          etichetta="Azzera le date e torna all'anno in corso"
           onClick={() => { onFromChange(''); onToChange(''); }}
-        >
-          Azzera date
-        </button>
+        />
       )}
     </div>
   );
@@ -111,14 +110,4 @@ const styles: Record<string, React.CSSProperties> = {
     color: '#333',
   },
   nota: { fontSize: 12, color: '#777' },
-  reset: {
-    background: 'transparent',
-    border: 'none',
-    color: theme.primary,
-    padding: '8px 4px',
-    minHeight: 40,
-    cursor: 'pointer',
-    fontSize: 13,
-    fontWeight: 600,
-  },
 };

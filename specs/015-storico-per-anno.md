@@ -2,9 +2,9 @@
 
 ## Stato
 
-- [ ] Draft
-- [ ] Approvata (Luca, 2026-11-25)
-- [ ] In test (utente)
+- [x] Draft
+- [x] Approvata (Luca, 2026-11-25)
+- [x] In test (utente)
 - [x] Completata
 
 **Versioni**: `backend 3.2.0`, `frontend 2.15.0`. L'authorizer non si tocca.

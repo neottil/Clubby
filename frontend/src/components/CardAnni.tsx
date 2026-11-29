@@ -21,6 +21,8 @@ import CardCollassabile from './CardCollassabile';
 import TableScroll from './TableScroll';
 import Modal from './Modal';
 import Avviso from './Avviso';
+import BottoneIcona from './BottoneIcona';
+import { Lock, X } from 'lucide-react';
 import { useAnni, annoCorrente } from '../hooks/useAnni';
 import { dataItaliana, euro } from '../utils/formato';
 import { messaggioErrore } from '../utils/errori';
@@ -131,9 +133,7 @@ export default function CardAnni() {
                 </td>
                 <td style={styles.td}>
                   {!a.chiuso && a.anno < corrente && (
-                    <button style={styles.btnSmall} onClick={() => verifica(a.anno)}>
-                      Chiudi l'anno
-                    </button>
+                    <BottoneIcona icona={Lock} etichetta={`Chiudi l'anno ${a.anno}`} onClick={() => verifica(a.anno)} />
                   )}
                 </td>
               </tr>
@@ -147,21 +147,20 @@ export default function CardAnni() {
           title={`Chiusura del ${procedura.anno}`}
           width={560}
           onClose={() => { if (!procedura.inCorso) setProcedura(null); }}
+          // Senza niente da confermare la modale si legge e basta: si chiude
+          // con la X in alto. Con la chiusura possibile, la X di Annulla sta
+          // accanto al bottone che chiude l'anno, che resta a testo perché
+          // l'operazione è definitiva.
+          conChiudi={!v?.chiudibile}
           footer={
             v?.chiudibile ? (
               <>
-                <button style={styles.btnSecondary} onClick={() => setProcedura(null)} disabled={procedura.inCorso}>
-                  Annulla
-                </button>
+                <BottoneIcona icona={X} etichetta='Annulla' onClick={() => setProcedura(null)} disabled={procedura.inCorso} />
                 <button style={styles.btn} onClick={chiudi} disabled={procedura.inCorso}>
                   {procedura.inCorso ? 'Chiusura...' : `Chiudi il ${procedura.anno}`}
                 </button>
               </>
-            ) : (
-              <button style={styles.btnSecondary} onClick={() => setProcedura(null)} disabled={procedura.inCorso}>
-                Chiudi
-              </button>
-            )
+            ) : undefined
           }
         >
           {procedura.errore && <p style={styles.errore} role='alert'>{procedura.errore}</p>}

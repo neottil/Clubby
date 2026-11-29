@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { LogOut } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { theme } from '../theme';
 import { config } from '../config';
@@ -185,13 +186,19 @@ export default function Layout({ children }: LayoutProps) {
             {user && (
               <>
                 <div style={styles.menuDivider} />
-                <span style={styles.menuEmail}>{user.email}</span>
-                <button
-                  style={styles.menuLogoutBtn}
-                  onClick={() => { setMenuOpen(false); logout(); }}
-                >
-                  Esci
-                </button>
+                {/* Esci a icona accanto all'indirizzo con cui si è entrati
+                    (spec 016): la riga dice chi è collegato e come uscire. */}
+                <div style={styles.menuUtente}>
+                  <span style={styles.menuEmail}>{user.email}</span>
+                  <button
+                    style={styles.menuLogoutBtn}
+                    onClick={() => { setMenuOpen(false); logout(); }}
+                    aria-label='Esci'
+                    title='Esci'
+                  >
+                    <LogOut size={20} aria-hidden='true' focusable='false' />
+                  </button>
+                </div>
               </>
             )}
           </div>
@@ -344,11 +351,17 @@ const styles: Record<string, React.CSSProperties> = {
     background: 'rgba(255,255,255,0.15)',
     margin: '8px 0',
   },
+  menuUtente: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    padding: '4px 14px 0',
+  },
   menuEmail: {
     fontSize: 13,
     color: theme.navText,
-    padding: '4px 14px 12px',
-    display: 'block',
+    minWidth: 0,
     wordBreak: 'break-all',
   },
   menuLogoutBtn: {
@@ -356,12 +369,13 @@ const styles: Record<string, React.CSSProperties> = {
     border: `1px solid ${theme.navText}`,
     color: theme.navText,
     borderRadius: 6,
-    padding: '10px 14px',
-    minHeight: 44,
+    width: 44,
+    height: 44,
+    flexShrink: 0,
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 0,
     cursor: 'pointer',
-    fontSize: 14,
-    marginLeft: 14,
-    marginRight: 14,
-    alignSelf: 'flex-start',
   },
 };

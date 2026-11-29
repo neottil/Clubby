@@ -21,6 +21,10 @@ import CaricaAltri from './CaricaAltri';
 import TotaliFiltri from './TotaliFiltri';
 import IntestazioneOrdinabile from './IntestazioneOrdinabile';
 import ApriRicevuta from './ApriRicevuta';
+import BottoneIcona from './BottoneIcona';
+import Conferma from './Conferma';
+import { useConferma } from '../hooks/useConferma';
+import { Check, Eye, LoaderCircle, Pencil, Trash2, X } from 'lucide-react';
 import { config } from '../config';
 import { euro, dataIso, oggiIso } from '../utils/formato';
 import Modal from './Modal';
@@ -113,6 +117,8 @@ export default function ElencoIncontri({
   const [editId, setEditId]     = useState<string | null>(null);
   const [form, setForm]         = useState(emptyForm);
   const [saving, setSaving]     = useState(false);
+  // Modale di conferma per eliminazione, voucher in negativo e gruppo (spec 016).
+  const conferma = useConferma();
   // Incontro di gruppo (spec 010): il form compone un socio per volta, e il
   // riquadro accanto raccoglie i soci con la loro nota. Data, attività, costo
   // e istruttore restano quelli del form, bloccati finché il gruppo non è vuoto.
@@ -406,15 +412,24 @@ export default function ElencoIncontri({
       const vecchioCosto = editId ? Number(incontri.find(i => i.id === editId)?.costo ?? 0) : 0;
       const nuovoSaldo = Number(voucherSocio.saldo_residuo) + vecchioCosto - costo;
       if (nuovoSaldo < 0) {
-        const confermato = confirm(
-          `Il socio ha un voucher con saldo residuo di ${euro(voucherSocio.saldo_residuo)}.\n` +
-          `Questo incontro (${euro(costo)}) porterà il saldo a ${euro(nuovoSaldo)} (negativo).\n\n` +
-          `Vuoi procedere comunque?`
-        );
-        if (!confermato) return;
+        // La modale si chiude subito: l'avanzamento lo mostra la spunta del form.
+        conferma.chiedi({
+          titolo: 'Voucher in negativo',
+          testo: [
+            <>Il socio ha un voucher con saldo residuo di <strong>{euro(voucherSocio.saldo_residuo)}</strong>.</>,
+            <>Questo incontro ({euro(costo)}) porterà il saldo a <strong>{euro(nuovoSaldo)}</strong>.</>,
+            "Vuoi registrare comunque l'incontro?",
+          ],
+          etichetta: 'Registra comunque',
+          esegui: () => { void registra(costo); },
+        });
+        return;
       }
     }
+    await registra(costo);
+  };
 
+  const registra = async (costo: number) => {
     setSaving(true);
     try {
       const payload = { ...form, costo };
@@ -440,13 +455,22 @@ export default function ElencoIncontri({
   const togliDalGruppo = (socioId: string) => setMembri(membri.filter(m => m.socio_id !== socioId));
 
   const cambiaGruppoAttivo = (attivo: boolean) => {
+    const applica = () => {
+      if (!attivo) setMembri([]);
+      setEsitoGruppo('');
+      setGruppoAttivo(attivo);
+    };
     if (!attivo && membri.length > 0) {
       const n = membri.length;
-      if (!confirm(`Togliere ${n === 1 ? 'il socio' : `i ${n} soci`} dal gruppo?`)) return;
+      conferma.chiedi({
+        titolo: 'Togli dal gruppo',
+        testo: [`Togliere ${n === 1 ? 'il socio' : `i ${n} soci`} dal gruppo? Gli incontri non ancora salvati non verranno registrati.`],
+        etichetta: 'Togli',
+        esegui: applica,
+      });
+      return;
     }
-    if (!attivo) setMembri([]);
-    setEsitoGruppo('');
-    setGruppoAttivo(attivo);
+    applica();
   };
 
   /**
@@ -469,14 +493,23 @@ export default function ElencoIncontri({
       return dopo < 0 ? [`${socioLabel(m.socio_id)}: saldo ${euro(v.saldo_residuo)}, dopo l'incontro ${euro(dopo)}`] : [];
     });
     if (inNegativo.length > 0) {
-      const confermato = confirm(
-        (inNegativo.length === 1 ? 'Questo socio avrà il voucher in negativo:' : 'Questi soci avranno il voucher in negativo:') +
-        `\n\n${inNegativo.join('\n')}\n\n` +
-        (membri.length === 1 ? "Vuoi registrare comunque l'incontro?" : 'Vuoi registrare comunque gli incontri?')
-      );
-      if (!confermato) return;
+      // La modale si chiude subito: l'avanzamento socio per socio lo mostra il riquadro del gruppo.
+      conferma.chiedi({
+        titolo: 'Voucher in negativo',
+        testo: [
+          inNegativo.length === 1 ? 'Questo socio avrà il voucher in negativo:' : 'Questi soci avranno il voucher in negativo:',
+          <>{inNegativo.map(riga => <span key={riga} style={styles.rigaNegativo}>{riga}</span>)}</>,
+          membri.length === 1 ? "Vuoi registrare comunque l'incontro?" : 'Vuoi registrare comunque gli incontri?',
+        ],
+        etichetta: 'Registra comunque',
+        esegui: () => { void registraGruppo(costo); },
+      });
+      return;
     }
+    await registraGruppo(costo);
+  };
 
+  const registraGruppo = async (costo: number) => {
     setEsitoGruppo('');
     const falliti: MembroGruppo[] = [];
     let creati = 0;
@@ -513,11 +546,15 @@ export default function ElencoIncontri({
     if (creati > 0) load();
   };
 
-  const remove = async (id: string) => {
-    if (!confirm('Eliminare questo incontro?')) return;
-    try { await api.deleteIncontro(id); load(); }
-    catch (e) { setError(messaggioErrore(e)); }
-  };
+  const chiediEliminazione = (id: string, socioNome: string, data: string) => conferma.chiedi({
+    titolo: 'Elimina incontro',
+    testo: [<>Eliminare l'incontro di <strong>{socioNome}</strong> del {data}? Non si può annullare.</>],
+    etichetta: 'Elimina',
+    esegui: async () => {
+      try { await api.deleteIncontro(id); load(); }
+      catch (e) { setError(messaggioErrore(e)); }
+    },
+  });
 
   // Nome del socio: arriva già con la riga (il backend fa sempre la JOIN con
   // socio), il fallback copre solo il caso di un socio cancellato.
@@ -724,7 +761,7 @@ export default function ElencoIncontri({
             )}
           </div>
           <div style={styles.formActions}>
-            <button style={styles.btnSecondary} onClick={chiudiForm} disabled={avanzamento !== null}>Annulla</button>
+            <BottoneIcona icona={X} etichetta='Annulla' onClick={chiudiForm} disabled={avanzamento !== null} />
             {/* L'attività è obbligatoria (NOT NULL a db, validata anche dal
                 backend): il bottone resta disabilitato finché non è scelta,
                 così l'utente lo vede prima di provare a salvare invece di
@@ -738,7 +775,14 @@ export default function ElencoIncontri({
                 Aggiungi
               </button>
             ) : (
-              <button style={styles.btn} onClick={save} disabled={saving || !form.attivita_id}>{saving ? 'Salvataggio...' : 'Salva'}</button>
+              <BottoneIcona
+                icona={saving ? LoaderCircle : Check}
+                variante='primario'
+                etichetta={saving ? 'Salvataggio in corso' : 'Salva'}
+                onClick={save}
+                disabled={saving || !form.attivita_id}
+                inCorso={saving}
+              />
             )}
           </div>
         </div>
@@ -819,7 +863,7 @@ export default function ElencoIncontri({
                 <td style={styles.td}>{euro(i.costo)}</td>
                 <td style={styles.td}>
                   {i.note?.trim()
-                    ? <button style={styles.btnSmall} onClick={() => setNotaAperta(i)}>Visualizza</button>
+                    ? <BottoneIcona icona={Eye} etichetta='Leggi la nota' onClick={() => setNotaAperta(i)} />
                     : '—'}
                 </td>
                 {mostraRicevute && (
@@ -836,8 +880,17 @@ export default function ElencoIncontri({
                   <td style={styles.td}>
                     {puoModificare(i) ? (
                       <>
-                        <button style={styles.btnSmall} onClick={() => openEdit(i)}>Modifica</button>
-                        <button style={{ ...styles.btnSmall, ...styles.btnDanger }} onClick={() => remove(i.id)}>Elimina</button>
+                        <BottoneIcona
+                          icona={Pencil}
+                          etichetta={`Modifica l'incontro di ${i.socioNome} del ${dataIso(i.data_incontro)}`}
+                          onClick={() => openEdit(i)}
+                        />
+                        <BottoneIcona
+                          icona={Trash2}
+                          variante='pericolo'
+                          etichetta={`Elimina l'incontro di ${i.socioNome} del ${dataIso(i.data_incontro)}`}
+                          onClick={() => chiediEliminazione(i.id, i.socioNome, dataIso(i.data_incontro))}
+                        />
                       </>
                     ) : documentato(i) ? (
                       // Due stati distinti e non un "Chiuso" unico: dicono due
@@ -871,12 +924,14 @@ export default function ElencoIncontri({
           "Carica altri" non è un pozzo senza fondo. */}
       <CaricaAltri caricati={enriched.length} totale={total} inCaricamento={loadingMore} onCaricaAltri={caricaAltri} />
 
+      <Conferma stato={conferma} />
+
       {notaAperta && (
         <Modal
           title={`Note - ${socioLabel(notaAperta.socio_id)} del ${dataIso(notaAperta.data_incontro)}`}
           width={640}
           onClose={() => setNotaAperta(null)}
-          footer={<button style={styles.btnSecondary} onClick={() => setNotaAperta(null)}>Chiudi</button>}
+          conChiudi
         >
           {notaAperta.note_markdown
             ? <MarkdownView markdown={notaAperta.note ?? ''} />
@@ -896,6 +951,7 @@ const styles: Record<string, React.CSSProperties> = {
   title: { margin: 0, fontSize: 22, fontWeight: 700 },
   formTitle: { margin: '0 0 16px', fontSize: 16, fontWeight: 700 },
   labelRow: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  rigaNegativo: { display: 'block' },
   hintCampo: { fontSize: 13, color: '#92400e', margin: '6px 0 0' },
   checkboxLabel: { display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, color: '#555', cursor: 'pointer', marginBottom: 4 },
   notaTesto: { whiteSpace: 'pre-wrap', fontSize: 14, color: '#333', lineHeight: 1.5 },

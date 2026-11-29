@@ -11,6 +11,8 @@ import Avviso from '../components/Avviso';
 import CaricaAltri from '../components/CaricaAltri';
 import ApriRicevuta from '../components/ApriRicevuta';
 import IntestazioneOrdinabile from '../components/IntestazioneOrdinabile';
+import BottoneIcona from '../components/BottoneIcona';
+import { Check, ChevronUp, Eye, HandCoins, List, LoaderCircle, X } from 'lucide-react';
 import Etichetta from '../components/Etichetta';
 import { euro, dataIso, dataItaliana, oggiIso } from '../utils/formato';
 import Modal from '../components/Modal';
@@ -36,20 +38,11 @@ interface IncontroDetail {
 
 
 
-// Lente d'ingrandimento: la colonna non mostra più un testo ma l'azione che
-// apre il dettaglio dell'incontro. L'attività, unico dato che il vecchio chip
-// riportava, è ormai già scritta nella descrizione del movimento
+// La colonna Incontro non mostra un testo ma l'azione che apre il dettaglio
+// dell'incontro: l'attività è già scritta nella descrizione del movimento
 // ("Incontro: {attivita}", vedi incontri.service.ts) e ripeterla accanto
-// costava larghezza — critica su schermo stretto — senza aggiungere nulla.
-// SVG inline e non un file: è l'unica icona del progetto, e "currentColor" le
-// fa seguire il colore del bottone senza altra configurazione.
-const IconLente = () => (
-  <svg width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='currentColor'
-       strokeWidth='2' strokeLinecap='round' aria-hidden='true'>
-    <circle cx='11' cy='11' r='7' />
-    <line x1='16.5' y1='16.5' x2='21' y2='21' />
-  </svg>
-);
+// costava larghezza, critica su schermo stretto. L'icona è l'occhio, come
+// Visualizza negli incontri (spec 016).
 
 
 const ETICHETTA_TIPO: Record<Movimento['tipo'], string> = {
@@ -493,8 +486,15 @@ export default function VouchersPage() {
         </div>
       )}
       <div style={styles.formActions}>
-        <button style={styles.btnSecondary} onClick={() => setPanel(null)}>Annulla</button>
-        <button style={styles.btn} onClick={saveRicarica} disabled={saving || !ricaricaValida}>{saving ? '...' : 'Salva'}</button>
+        <BottoneIcona icona={X} etichetta='Annulla' onClick={() => setPanel(null)} />
+        <BottoneIcona
+          icona={saving ? LoaderCircle : Check}
+          variante='primario'
+          etichetta={saving ? 'Salvataggio in corso' : 'Salva la ricarica'}
+          onClick={saveRicarica}
+          disabled={saving || !ricaricaValida}
+          inCorso={saving}
+        />
       </div>
     </div>
   );
@@ -537,14 +537,7 @@ export default function VouchersPage() {
                 {/* Movimento manuale: nessun incontro da aprire, cella vuota */}
                 <td style={{ ...styles.td, ...cellPad.td }}>
                   {m.incontro_id && (
-                    <button
-                      style={styles.btnDettaglio}
-                      title='Dettaglio incontro'
-                      aria-label='Dettaglio incontro'
-                      onClick={() => openIncontroDetail(m.incontro_id!)}
-                    >
-                      <IconLente />
-                    </button>
+                    <BottoneIcona icona={Eye} etichetta='Dettaglio incontro' onClick={() => openIncontroDetail(m.incontro_id!)} />
                   )}
                 </td>
                 {inRicevute && (
@@ -617,8 +610,15 @@ export default function VouchersPage() {
             )}
           </div>
           <div style={styles.formActions}>
-            <button style={styles.btnSecondary} onClick={() => setShowVoucherForm(false)}>Annulla</button>
-            <button style={styles.btn} onClick={saveVoucher} disabled={saving || !voucherForm.socio_id}>{saving ? 'Salvataggio...' : 'Salva'}</button>
+            <BottoneIcona icona={X} etichetta='Annulla' onClick={() => setShowVoucherForm(false)} />
+            <BottoneIcona
+              icona={saving ? LoaderCircle : Check}
+              variante='primario'
+              etichetta={saving ? 'Salvataggio in corso' : 'Salva il voucher'}
+              onClick={saveVoucher}
+              disabled={saving || !voucherForm.socio_id}
+              inCorso={saving}
+            />
           </div>
         </div>
       )}
@@ -684,11 +684,14 @@ export default function VouchersPage() {
                 </div>
               </div>
               <div>
-                <button style={styles.btnSmall} onClick={() => toggleMovimenti(mioVoucher)} aria-expanded={movimentiAperti(mioVoucher)}>
-                  {movimentiAperti(mioVoucher) ? 'Nascondi movimenti' : 'Movimenti'}
-                </button>
+                <BottoneIcona
+                  icona={movimentiAperti(mioVoucher) ? ChevronUp : List}
+                  etichetta={movimentiAperti(mioVoucher) ? 'Nascondi i movimenti' : 'Mostra i tuoi movimenti'}
+                  onClick={() => toggleMovimenti(mioVoucher)}
+                  ariaExpanded={movimentiAperti(mioVoucher)}
+                />
                 {user?.isAdmin && (
-                  <button style={styles.btnSmall} onClick={() => openRicarica(mioVoucher)}>Ricarica</button>
+                  <BottoneIcona icona={HandCoins} etichetta='Ricarica il tuo voucher' onClick={() => openRicarica(mioVoucher)} />
                 )}
               </div>
             </div>
@@ -744,10 +747,13 @@ export default function VouchersPage() {
                           altrui: saldi visibili, movimenti no. */}
                       {user?.isAdmin && (
                         <>
-                          <button style={styles.btnSmall} onClick={() => toggleMovimenti(b)} aria-expanded={movimentiAperti(b)}>
-                            {movimentiAperti(b) ? 'Nascondi movimenti' : 'Movimenti'}
-                          </button>
-                          <button style={styles.btnSmall} onClick={() => openRicarica(b)}>Ricarica</button>
+                          <BottoneIcona
+                            icona={movimentiAperti(b) ? ChevronUp : List}
+                            etichetta={movimentiAperti(b) ? 'Nascondi i movimenti' : `Mostra i movimenti di ${socioLabel(b)}`}
+                            onClick={() => toggleMovimenti(b)}
+                            ariaExpanded={movimentiAperti(b)}
+                          />
+                          <BottoneIcona icona={HandCoins} etichetta={`Ricarica il voucher di ${socioLabel(b)}`} onClick={() => openRicarica(b)} />
                         </>
                       )}
                     </td>
@@ -770,7 +776,7 @@ export default function VouchersPage() {
         <Modal
           title={loadingIncontro ? undefined : 'Dettaglio incontro'}
           onClose={() => setIncontroDetail(null)}
-          footer={<button style={styles.btnSecondary} onClick={() => setIncontroDetail(null)}>Chiudi</button>}
+          conChiudi
         >
           {loadingIncontro ? (
             <p>Caricamento...</p>
@@ -825,15 +831,6 @@ const styles: Record<string, React.CSSProperties> = {
   checkboxLabel: { display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, color: '#333', cursor: 'pointer' },
   importaSaldo: { marginTop: 10, paddingLeft: 12, borderLeft: '3px solid #fcd34d' },
   avvisoImport: { fontSize: 13, color: '#78350f', background: '#fffbeb', padding: '8px 12px', borderRadius: 6, margin: '0 0 10px', lineHeight: 1.5 },
-  // Bottone a icona: larghezza fissa e indipendente dal contenuto della riga,
-  // così la colonna non si allarga mai. 32px di lato è la dimensione minima
-  // consigliata per un bersaglio tattile su questa densità di tabella.
-  btnDettaglio: {
-    display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-    width: 32, height: 32, padding: 0,
-    background: '#eff6ff', color: theme.primary, border: '1px solid #bfdbfe',
-    borderRadius: 6, cursor: 'pointer',
-  },
   detailRow: { display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid #f1f5f9', fontSize: 14 },
   detailBlock: { display: 'flex', flexDirection: 'column', gap: 4, padding: '8px 0', fontSize: 14 },
   // Come in ElencoIncontri: gli a capo scritti nella nota vanno conservati.
