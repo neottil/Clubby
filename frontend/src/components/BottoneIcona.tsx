@@ -1,6 +1,7 @@
-import type { CSSProperties } from 'react';
+import { useContext, type CSSProperties } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { ui } from '../styles/ui';
+import { ContestoTabella } from './contestoTabella';
 
 interface BottoneIconaProps {
   /** L'icona dell'azione (da lucide-react). */
@@ -31,7 +32,9 @@ interface BottoneIconaProps {
 
 /**
  * Bottone a sola icona (spec 016), usato nelle celle delle tabelle e accanto
- * agli elenchi al posto dei bottoni a testo.
+ * agli elenchi al posto dei bottoni a testo. Dentro una tabella è la sola
+ * icona, senza sfondo; fuori ha lo sfondo grigio (o il colore principale)
+ * come i bottoni a testo.
  *
  * Il testo non sparisce: sta nell'aria-label, che legge un lettore di schermo,
  * e nel title, che compare passando il mouse. Le icone hanno aria-hidden,
@@ -41,10 +44,14 @@ export default function BottoneIcona({
   icona: Icona, iconaSecondaria: IconaSecondaria, etichetta, title, onClick,
   disabled, variante = 'normale', ariaExpanded, inCorso, style,
 }: BottoneIconaProps) {
+  const inTabella = useContext(ContestoTabella);
   const stile: CSSProperties = {
     ...ui.btnIcona,
     ...(variante === 'pericolo' ? ui.btnDanger : {}),
     ...(variante === 'primario' ? ui.btnIconaPrimario : {}),
+    ...(inTabella ? ui.btnIconaNudo : {}),
+    ...(inTabella && variante === 'pericolo' ? ui.btnIconaNudoPericolo : {}),
+    ...(inTabella && variante === 'primario' ? ui.btnIconaNudoPrimario : {}),
     // Durante un caricamento il bottone è spento ma la rotellina deve vedersi.
     ...(disabled && !inCorso ? ui.btnDisabilitato : {}),
     ...style,
@@ -52,6 +59,7 @@ export default function BottoneIcona({
   return (
     <button
       type='button'
+      className={inTabella ? 'btn-icona-nudo' : undefined}
       style={stile}
       onClick={onClick}
       disabled={disabled}

@@ -1011,7 +1011,6 @@ const styles: Record<string, React.CSSProperties> = {
   // quando il bottone cambia di significato una volta salvato il taglio.
   btnTaglio: {
     width: 36, minWidth: 36, height: 36, padding: 0, marginRight: 0,
-    borderRadius: 8, border: '1px solid #e5e7eb',
   },
   table: { width: '100%', borderCollapse: 'collapse' },
   trDaCollegare: { background: '#fffbeb' },

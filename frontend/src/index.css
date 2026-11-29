@@ -42,6 +42,18 @@ input, select, textarea {
   to { transform: rotate(360deg); }
 }
 
+/* Bottoni a sola icona dentro le tabelle (spec 016, BottoneIcona): senza
+   sfondo, che compare solo al passaggio del mouse; contorno al focus da
+   tastiera. !important perché lo sfondo trasparente è uno stile inline. */
+.btn-icona-nudo:hover:not(:disabled) {
+  background: rgba(0, 0, 0, 0.06) !important;
+}
+
+.btn-icona-nudo:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 1px;
+}
+
 .icona-gira {
   animation: clubby-gira 1s linear infinite;
 }

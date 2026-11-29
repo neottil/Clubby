@@ -47,6 +47,13 @@ export const ui = {
     cursor: 'pointer', marginRight: 6, verticalAlign: 'middle',
   },
   btnIconaPrimario: { background: theme.primary, color: theme.primaryText },
+  // Dentro una tabella (R26) il bottone è la sola icona, senza sfondo: lo
+  // sfondo leggero compare al passaggio del mouse (classe `btn-icona-nudo` in
+  // index.css, perché gli stili inline non hanno :hover). L'area cliccabile
+  // resta di 40px. Le varianti cambiano solo il colore dell'icona.
+  btnIconaNudo: { background: 'transparent', color: '#4b5563', padding: '0 8px', marginRight: 2, borderRadius: 8 },
+  btnIconaNudoPericolo: { color: theme.danger },
+  btnIconaNudoPrimario: { color: theme.primary },
 
   // Form
   formCard: { background: '#fff', borderRadius: 12, padding: 24, marginBottom: 24, boxShadow: '0 2px 12px rgba(0,0,0,0.08)' },

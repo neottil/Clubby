@@ -2,7 +2,7 @@
 
 ## Stato
 
-- [x] Draft
+- [ ] Draft
 - [x] Approvata (Luca, 2026-11-29)
 - [x] In test (utente)
 - [x] Completata
@@ -89,6 +89,7 @@ bottoni che cambiano è nella pagina "Bottoni nelle tabelle di Clubby"
 | R23 | Nel menu, Esci → LogOut a icona, sulla stessa riga dell'email con cui si è entrati | Controllo manuale: aperto il menu, accanto all'email c'è l'icona di uscita, che chiude la sessione |
 | R24 | Il manuale mostra l'icona di Esci e la tessera sola per Rinnova | Controllo manuale nella pagina Manuale |
 | R25 | Anche le altre conferme passano alla modale `Conferma`, e nel frontend non resta nessun `confirm()`: voucher in negativo (incontro singolo e di gruppo, bottone "Registra comunque"), togli dal gruppo ("Togli"), disattiva/riattiva account, cambio di ruolo, concedi/togli amministratore, azzera password. Bottone rosso per ciò che toglie o blocca (Disattiva, Togli, Azzera, Registra comunque), nel colore principale per ciò che concede o ripristina (Riattiva, Cambia ruolo, Concedi). Annullando, la tendina del ruolo e la casella admin restano come prima | Controllo manuale: un incontro che manda il voucher sotto zero apre la modale "Voucher in negativo"; X non registra, Registra comunque registra. In Impostazioni › Account, cambiando il ruolo si apre "Cambia ruolo" e con la X la tendina torna al ruolo di prima |
+| R26 | Nelle tabelle i bottoni a icona non hanno sfondo: si vede solo l'icona, grigia, rossa per le azioni distruttive (cestino, lucchetto di Disattiva) e nel colore principale per quelle evidenziate (più dei tagli di ricarica). Uno sfondo leggero compare al passaggio del mouse e un contorno al focus da tastiera; l'area cliccabile resta di 40px. Fuori dalle tabelle (form, modali, card, filtri, menu) i bottoni a icona restano con lo sfondo grigio o nel colore principale. Lo decide `TableScroll`, che avvolge tutte le tabelle, tramite `components/contestoTabella.ts`. I bottoni a testo non cambiano | Controllo manuale: nell'elenco soci matita e cestino sono icone senza riquadro, e passandoci sopra compare lo sfondo; nel form del socio X e spunta hanno ancora il riquadro |
 
 Chi è coinvolto: l'admin in tutte le pagine; il socio in Voucher (card "Il tuo
 voucher", lista dei movimenti), in Incontri (Visualizza nota, Azzera date) e in
