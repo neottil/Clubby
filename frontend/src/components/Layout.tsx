@@ -116,7 +116,7 @@ export default function Layout({ children }: LayoutProps) {
       <nav style={styles.nav}>
         <Link to={user ? '/voucher' : '/login'} style={styles.brandLink}>
           <img src={config.logo} alt="" style={styles.brandLogo} />
-          <span style={styles.brand}>{config.tenantName}</span>
+          <span style={styles.brand} translate='no'>{config.tenantName}</span>
         </Link>
 
         <button

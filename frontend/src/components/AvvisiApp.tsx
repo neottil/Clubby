@@ -108,7 +108,7 @@ export default function AvvisiApp() {
       {mostraIos && (
         <div role='region' aria-label="Installa l'app" style={styles.avvisoIos}>
           <div style={styles.testoIos}>
-            <strong>Usa {config.tenantName} come un'app</strong>
+            <strong>Usa <span translate='no'>{config.tenantName}</span> come un'app</strong>
             <span>
               Tocca <IconaCondividi /> <strong>Condividi</strong> nella barra di Safari (o nel menu{' '}
               <strong>···</strong>), poi <strong>Aggiungi alla schermata Home</strong>.

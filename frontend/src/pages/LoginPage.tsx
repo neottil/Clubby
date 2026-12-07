@@ -95,7 +95,7 @@ export default function LoginPage() {
   return (
     <div style={styles.container}>
       <form style={styles.card} onSubmit={invia}>
-        <h1 style={styles.title}>{config.tenantName}</h1>
+        <h1 style={styles.title} translate='no'>{config.tenantName}</h1>
         <p style={styles.subtitle}>
           {registrazione ? 'Crea il tuo account' : 'Accedi al tuo account'}
         </p>

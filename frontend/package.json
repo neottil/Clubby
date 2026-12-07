@@ -1,7 +1,7 @@
 {
   "name": "clubby-frontend",
   "private": true,
-  "version": "2.16.0",
+  "version": "2.16.1",
   "type": "module",
   "scripts": {
     "predev": "node ../scripts/copia-branding.mjs frontend && node scripts/genera-icone.mjs",
