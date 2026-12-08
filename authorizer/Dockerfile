@@ -4,7 +4,7 @@
 #
 # Contesto di build = ./authorizer (a differenza del backend, qui non serve
 # nulla dalla radice del repo).
-FROM node:24-alpine
+FROM node:26-alpine
 WORKDIR /app
 ENV NODE_ENV=production
 

@@ -51,8 +51,8 @@ Accanto alle voci c'è la **ricevuta libera**, per chi non è socio: vedi [sotto
 
 ## Ricevute in PDF
 
-Selezionate le voci di **un socio** — una ricevuta è intestata a una persona sola, quindi il pulsante
-resta spento finché non se ne sceglie uno — si indica una causale e si ottiene un'**anteprima**. Solo
+Selezionate le voci di **un socio** — una ricevuta è intestata a una persona sola, quindi con
+voci di soci diversi il pulsante resta spento; filtrare per socio aiuta ma non è obbligatorio — si indica una causale e si ottiene un'**anteprima**. Solo
 la conferma emette davvero: assegna il numero, genera il PDF definitivo e lo conserva.
 
 Il numero **riparte da 1 a ogni anno** e non ha buchi: lo assegna un contatore per anno, dentro la
@@ -99,7 +99,8 @@ un evento aperto. A loro si consegna una **ricevuta libera**, dal pulsante omoni
 L'admin scrive l'**intestatario** (un campo di testo: una persona, un club, un ente), la
 **causale** e una o più **righe** con data, descrizione e importo. Le righe non vengono da movimenti,
 incontri o tesseramenti: esistono solo dentro quella ricevuta, e il totale è la loro somma. Da lì il
-percorso è quello di sempre: anteprima con numero provvisorio, conferma, PDF scaricato e conservato.
+percorso è quello di sempre: anteprima con numero provvisorio, conferma (con o senza invio per email,
+all'indirizzo che l'admin scrive), PDF conservato e scaricabile.
 
 Tutto il resto è come per le ricevute dei soci: **stessa numerazione** per anno, stessa
 intestazione, stesso piè di pagina e stesso logo, e una ricevuta emessa non si annulla. La differenza
@@ -109,6 +110,39 @@ socio.
 
 Non è il modo di documentare gli incassi di un socio registrati in Clubby: quelli passano dalle voci,
 così il socio ritrova la ricevuta nella propria area.
+
+## Invio per email
+
+Con il modulo Ricevute acceso, l'admin può mandare le ricevute per email (spec 017). La casella da cui
+partono si configura in **Impostazioni**, card *Invio email*: server SMTP, sicurezza
+(STARTTLS o SSL/TLS), porta, utente, password, nome e indirizzo del mittente (a cui
+arrivano anche le risposte) e il testo dell'email. Un'**email di prova** verifica la casella salvata. L'oggetto è
+automatico, `Ricevuta numero <numero> del <gg/mm/aaaa>`, e il PDF conservato viaggia in allegato.
+
+- **Crea e invia** (proposto) o **Crea**: il bottone di conferma dell'anteprima ha un menu con le due
+  scelte. Con *Crea e invia* il campo *Invia a* propone l'email della scheda del socio, modificabile per
+  quel solo invio senza toccare la scheda; per una ricevuta libera l'indirizzo si scrive. L'invio
+  parte **dopo** che l'emissione è registrata: una casella che non risponde non blocca né annulla la
+  ricevuta, e l'esito torna nella risposta.
+- **Nessun download automatico**: finita l'emissione, una finestra dice com'è andata e chiede se
+  scaricare il PDF.
+- **Ricevute emesse** ha la colonna *Email*: l'esito dell'ultimo invio (inviata o non riuscita, con
+  indirizzo, data ed errore) e il bottone per inviare o reinviare quella ricevuta.
+- **Invio multiplo**: selezionate più ricevute, *Invia selezionate* le manda una alla volta (al massimo
+  50), ciascuna all'email del socio o, per una libera, all'ultimo indirizzo usato. Le già inviate
+  restano fuori salvo richiesta, quelle senza indirizzo si saltano.
+
+Ogni tentativo, riuscito o no, finisce in `documento_invio` (destinatario, esito, errore, chi l'ha
+inviato): lo storico serve a vedere che cosa è partito, e l'elenco ne mostra l'ultimo. L'indirizzo
+scritto per un invio **non** si salva sulla scheda del socio.
+
+La **password della casella** sta nel database **cifrata** (AES-256-GCM) con la chiave del Secret
+`SECRETS_ENCRYPTION_KEY` (vedi [Secrets](variabili-e-secret.md#secrets)). Non torna mai indietro dalle API:
+la card dice solo se è impostata. Senza la chiave la card lo segnala, la password non si salva e
+l'invio resta spento; il resto dell'applicazione funziona. Cambiare la chiave rende illeggibile la
+password salvata: va riscritta nella card.
+
+Con il modulo spento non c'è niente di tutto questo: né la card, né il bottone, né le API.
 
 ## Voci già registrate
 

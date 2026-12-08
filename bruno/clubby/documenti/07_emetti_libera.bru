@@ -30,7 +30,10 @@ docs {
   anno delle ricevute dei soci, PDF conservato, NON si annulla.
 
   Risposta 201:
-    { id, anno, numero, data_documento, importo, importo_lettere, nome_file, pdf_base64 }
+    { id, anno, numero, data_documento, importo, importo_lettere, nome_file, pdf_base64, invio }
+
+  Con "invia_email": true serve "email" (spec 017, S6): una libera non ha una
+  scheda da cui prenderlo, quindi senza indirizzo 400 e nessuna ricevuta.
 
   In GET /api/documenti compare con socio_id, nome e cognome a null. Da
   GET /api/documenti/{id} la scarica solo l'admin.

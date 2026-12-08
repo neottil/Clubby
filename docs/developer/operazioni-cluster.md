@@ -39,6 +39,7 @@ non spiega perché.
 | Password dell'utente applicativo | Secret `clubby-secrets`, chiave `DB_PASSWORD` |
 | Password dell'utente degli account | Secret `clubby-auth-secrets`, chiave `DB_PASSWORD` |
 | Password del superutente `postgres` | Secret `postgres-superuser` nel namespace **di PostgreSQL** |
+| Chiave che cifra la password della casella delle ricevute | Secret `clubby-secrets`, chiave `SECRETS_ENCRYPTION_KEY` (facoltativa) |
 
 Il nome dell'utente sta nel ConfigMap, non nel Secret:
 
@@ -66,6 +67,14 @@ Due cose sul ciclo di vita di queste credenziali:
   ogni esecuzione. Se la si cambia su GitHub e da allora gira solo un deploy —
   che rigenera il Secret nel cluster ma non tocca il ruolo — il Secret dice una
   cosa e PostgreSQL ne accetta un'altra: si risolve rieseguendo Infra.
+- **La chiave `SECRETS_ENCRYPTION_KEY` (spec 017) non si cambia.** Cifra la password
+  della casella delle ricevute salvata nel database: con una chiave nuova
+  quella password non si decifra più, le ricevute smettono di partire e la
+  card *Invio email* chiede di riscriverla. Dopo averla aggiunta o
+  cambiata su GitHub serve un deploy del backend, che riscrive il Secret e
+  riavvia il pod. L'invio usa la porta SMTP scelta in Impostazioni (di solito
+  587): se il provider della VPS blocca le connessioni in uscita su quella
+  porta, l'email di prova fallisce con un errore di connessione.
 - **La password del superutente la genera Infra e vive solo nel cluster.** Non è
   in nessun Secret di GitHub: quel `kubectl get secret` è l'unica copia.
 

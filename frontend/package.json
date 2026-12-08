@@ -1,7 +1,7 @@
 {
   "name": "clubby-frontend",
   "private": true,
-  "version": "2.16.1",
+  "version": "2.17.0",
   "type": "module",
   "scripts": {
     "predev": "node ../scripts/copia-branding.mjs frontend && node scripts/genera-icone.mjs",
@@ -37,7 +37,7 @@
   },
   "overrides": {
     "ejs": "^7.0.2",
-    "minimatch": "^11.0.4",
-    "glob": "^14.0.3"
+    "minimatch": "11.0.10",
+    "glob": "14.0.6"
   }
 }

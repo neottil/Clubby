@@ -1,4 +1,4 @@
-# Verifiche preliminari: i due database sono quelli attesi, l'authorizer risponde
+# Verifiche preliminari: i comandi necessari ci sono, i due database sono quelli attesi, l'authorizer risponde
 #
 # Parte di scripts/seed-demo-data.sh, che lo carica con "source": non si
 # esegue da solo e non ha shebang di proposito.
@@ -6,6 +6,20 @@
 # ------------------------------------------------------------
 # 0. Verifiche preliminari
 # ------------------------------------------------------------
+# I comandi prima di tutto il resto: senza psql il controllo di collegamento
+# qui sotto fallisce comunque, e un client mancante veniva annunciato come un
+# database spento. Si elencano tutti insieme, per non scoprirli uno per volta.
+MANCANTI=""
+for comando in psql curl jq; do
+  command -v "$comando" > /dev/null 2>&1 || MANCANTI="$MANCANTI $comando"
+done
+if [ -n "$MANCANTI" ]; then
+  echo "ERRORE: comandi non trovati:$MANCANTI" >&2
+  echo "  Installali e riprova. Su macOS: brew install libpq (per psql), brew install jq." >&2
+  echo "  libpq non entra da solo nel PATH: vedi i prerequisiti in docs/developer/sviluppo-locale.md." >&2
+  exit 1
+fi
+
 # Di entrambi i database non si verifica solo la raggiungibilità, ma che
 # contengano le tabelle che dovrebbero avere — e PRIMA di distruggere
 # qualcosa. Puntare al database sbagliato non dava errore: l'azzeramento non
@@ -18,9 +32,10 @@
 # distinti. Dentro una condizione `if` set -e non interviene, quindi un psql che
 # non si collega restituisce una stringa vuota e proseguirebbe: unendo i due
 # controlli, un database spento veniva annunciato come "manca la tabella
-# socio" — vero in senso stretto, e fuorviante.
+# socio" — vero in senso stretto, e fuorviante. L'errore di psql resta visibile:
+# dice se il problema è la rete, la password o il nome del database.
 echo "▶ Verifico il database dei dati ($DB_USER@$DB_HOST:$DB_PORT/$DB_NAME)..."
-if ! psql_exec "SELECT 1;" 2>/dev/null; then
+if ! psql_exec "SELECT 1;"; then
   echo "ERRORE: non riesco a collegarmi a $DB_NAME su $DB_HOST:$DB_PORT come $DB_USER." >&2
   echo "  Il database è avviato? In locale: docker compose up -d" >&2
   exit 1
@@ -34,7 +49,7 @@ fi
 echo "  OK."
 
 echo "▶ Verifico il database degli account ($AUTH_DB_USER@$DB_HOST:$DB_PORT/$AUTH_DB_NAME)..."
-if ! psql_auth_exec "SELECT 1;" 2>/dev/null; then
+if ! psql_auth_exec "SELECT 1;"; then
   echo "ERRORE: non riesco a collegarmi a $AUTH_DB_NAME su $DB_HOST:$DB_PORT come $AUTH_DB_USER." >&2
   echo "  Controlla AUTH_DB_NAME, AUTH_DB_USER e AUTH_DB_PASSWORD." >&2
   exit 1

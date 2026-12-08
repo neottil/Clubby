@@ -72,7 +72,8 @@ sessione sola per tutte le schede e le finestre aperte sul dispositivo: una la r
 
 ## Password dimenticata
 
-Non c'è recupero self-service: il progetto non ha un servizio di posta. Un admin azzera
+Non c'è recupero self-service: l'unica posta che il progetto manda sono le ricevute, dalla casella
+del club configurata in Impostazioni (spec 017), e solo se il modulo Ricevute è acceso. Un admin azzera
 la password dalla pagina Admin, ottiene una password temporanea da consegnare
 all'interessato, e questi la sostituisce al primo accesso.
 

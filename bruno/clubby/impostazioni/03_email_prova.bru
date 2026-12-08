@@ -1,0 +1,33 @@
+meta {
+  name: Email di prova
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{base_url}}/api/impostazioni/email-prova
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token_admin}}
+}
+
+body:json {
+  {
+    "destinatario": "admin@esempio.it"
+  }
+}
+
+docs {
+  Solo admin, modulo ricevute (spec 017, S9). Manda un'email di prova dalla
+  casella SALVATA (non da valori nel corpo): è la stessa che userà l'invio
+  delle ricevute.
+
+  Risposta 200: { esito: "inviato", destinatario }
+
+  400 se l'indirizzo non è valido, 409 se la casella non è pronta, 502 con
+  il motivo (autenticazione, connessione, timeout) se il server di posta
+  rifiuta. A modulo spento 404.
+}

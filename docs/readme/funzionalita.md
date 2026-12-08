@@ -14,6 +14,9 @@
   periodo e il segno di quelli già documentati *(modulo opzionale)*
 - Ricevute in PDF: numerate per anno, viste in anteprima prima di confermarle, conservate
   nell'applicazione e riapribili anche dal socio intestatario *(modulo opzionale)*
+- Ricevute per email (spec 017): "Crea e invia" all'emissione, reinvio e invio multiplo da Ricevute
+  emesse, con lo stato dell'ultimo invio; la casella del club si configura in Impostazioni, con
+  un'email di prova *(modulo opzionale)*
 - Resoconto: un istruttore vede gli incontri che ha tenuto, con numero e costo complessivo del periodo filtrato
 - Resoconti per l'admin: gli incontri tenuti da un istruttore, filtrabili per periodo e attività, con la
   rendicontazione di quelli già riconosciuti

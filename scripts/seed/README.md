@@ -32,12 +32,15 @@ con `source` i file di questa cartella, nell'ordine in cui vanno eseguiti.
 | `07-ricevuta-dimostrativa.sh` | le tre ricevute vere, con il PDF: le uniche voci già documentate |
 | `08-riepilogo.sh` | riepilogo finale, letto dal database |
 | `09-storico-per-anno.sh` | due anni passati a date assolute, il più vecchio chiuso (spec 015), con il suo riepilogo |
+| `10-casella-email.sh` | la casella delle ricevute puntata su Mailpit (spec 017), con la password cifrata con `SECRETS_ENCRYPTION_KEY` di `backend/.env` |
 
 ## Prerequisiti
 
 `bash`, `psql`, `curl`, `jq`, e `node` per la sola ricevuta dimostrativa — se
 in WSL `node` manca, viene usato `node.exe` di Windows se disponibile. L'authorizer
-deve essere avviato: gli account nascono dalla sua API di registrazione.
+deve essere avviato: gli account nascono dalla sua API di registrazione. Su
+macOS `psql` va aggiunto al PATH a mano: vedi i prerequisiti di
+[sviluppo-locale.md](../../docs/developer/sviluppo-locale.md#prerequisiti).
 
 ## Variabili
 
@@ -49,10 +52,11 @@ I default valgono per l'ambiente locale via `docker-compose`.
 | `AUTH_DB_NAME`, `AUTH_DB_USER`, `AUTH_DB_PASSWORD` | database degli account |
 | `AUTH_INTERNAL_URL` | URL dell'authorizer (default `http://localhost:3001`) |
 | `DEMO_PASSWORD` | password degli account non admin (default `clubby2026`) |
-| `SEED_ADMIN_PASSWORD` | password dell'admin; se assente si usa `INITIAL_ADMIN_PASSWORD` dall'ambiente o da `authorizer/.env` |
+| `SEED_ADMIN_PASSWORD` | password dell'admin, letta **solo dall'ambiente** e mai da `authorizer/.env`; se assente si usa `INITIAL_ADMIN_PASSWORD` dall'ambiente o da `authorizer/.env` |
 | `INITIAL_ADMIN_EMAIL` | email dell'admin; se assente si legge da `authorizer/.env`, altrimenti `admin@clubby.local` |
 | `LOGO_FILE` | logo stampato sulla ricevuta (default `clubby_local.png`) |
 | `SEED_FORZA=1` | salta la conferma interattiva dell'azzeramento |
+| `SECRETS_ENCRYPTION_KEY`, `EMAIL_CONSENTI_SENZA_TLS` | chiave e permesso per la casella su Mailpit; se assenti si leggono da `backend/.env`, e senza il passo si salta |
 
 Da WSL, con `npm run dev` avviato anch'esso in WSL, il default `http://localhost:3001` va bene così.
 Solo se l'authorizer girasse in Windows, da WSL `localhost` non lo raggiungerebbe:

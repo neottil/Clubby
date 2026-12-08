@@ -16,7 +16,7 @@ import type { ModalitaRicarica, Moduli } from '../config';
 import ModalitaRicariche from './ModalitaRicariche';
 import {
   CalendarX, ChevronsDown, Eye, HandCoins, History, IdCard, KeyRound, Link, List, Lock,
-  LockOpen, LogOut, Pencil, Plus, Trash2, Unlink, X,
+  LockOpen, LogOut, MailCheck, MailWarning, Pencil, Plus, Send, Trash2, Unlink, X,
 } from 'lucide-react';
 import Pulsante from './Pulsante';
 
@@ -237,6 +237,10 @@ export const SEZIONI: Sezione[] = [
           ricariche), negli <strong>Incontri</strong> pagati a parte
           {c.moduli.tesseramento && <>, e nei rinnovi della pagina <strong>Tesseramenti</strong></>}. Una
           riga senza codice non è ancora stata documentata.
+        </p>
+        <p>
+          Il club può anche mandarti la ricevuta per email, all'indirizzo della tua scheda socio, con il PDF
+          allegato. Se non la trovi, guarda nello spam: in ogni caso resta scaricabile da qui.
         </p>
       </>
     ),
@@ -462,10 +466,14 @@ export const SEZIONI: Sezione[] = [
           <strong>?</strong> accanto spiega perché.
         </p>
         <p>
-          Nella scheda <strong>Crea ricevuta</strong> filtri per socio e per periodo e selezioni le voci di{' '}
-          <strong>un solo socio</strong> (una ricevuta è intestata a una persona). Scrivi la causale e premi{' '}
-          <strong>Genera anteprima</strong>: controlla il PDF, poi <strong>Conferma ed emetti</strong>.
-          Solo la conferma assegna il numero definitivo, che riparte da 1 ogni anno.
+          Nella scheda <strong>Crea ricevuta</strong> selezioni le voci di <strong>un solo socio</strong>{' '}
+          (una ricevuta è intestata a una persona): i filtri per socio e per periodo aiutano a trovarle, ma
+          non sono obbligatori. Con voci di soci diversi <strong>Emetti ricevuta</strong> resta spento. Scrivi la causale e premi{' '}
+          <strong>Genera anteprima</strong>: controlla il PDF, poi conferma con <strong>Crea e invia</strong>{' '}
+          o con <strong>Crea</strong> (la freccia accanto al bottone sceglie fra i due, vedi sotto). Solo la
+          conferma assegna il numero definitivo, che riparte da 1 ogni anno. Alla fine Clubby dice com'è
+          andata e chiede se vuoi scaricare il PDF: <strong>Scarica il PDF</strong> lo salva,{' '}
+          <strong>Chiudi</strong> no, e lo riapri quando vuoi da <strong>Ricevute emesse</strong>.
         </p>
         <p>
           Una ricevuta emessa <strong>non si annulla e non si elimina</strong>, ed è per questo che esiste
@@ -488,6 +496,35 @@ export const SEZIONI: Sezione[] = [
           la vedi e la riapri solo tu: in <strong>Ricevute emesse</strong> ha l'etichetta{' '}
           <strong>non socio</strong>. Per gli incassi di un socio registrati in Clubby usa le voci, così il
           socio ritrova la ricevuta nella sua area.
+        </p>
+        <h4 style={stili.sottotitolo}>Invio per email</h4>
+        <p>
+          Le ricevute partono per email dalla casella del club, che si configura una volta nella card{' '}
+          <strong>Invio email</strong> delle Impostazioni (vedi{' '}
+          <a href="#admin-impostazioni">Impostazioni</a>). Finché la casella non è configurata,{' '}
+          <strong>Crea e invia</strong> e l'invio dall'elenco sono spenti, e il passaggio del mouse dice perché.
+        </p>
+        <p>
+          <strong>Crea e invia</strong> è la scelta proposta: sotto compare il campo <strong>Invia a</strong>{' '}
+          con l'email della scheda del socio. Puoi cambiarla per questo invio senza toccare la scheda. Per una
+          ricevuta libera, o un socio senza email, l'indirizzo va scritto. Con <strong>Crea</strong> la
+          ricevuta si emette e basta. L'email ha per oggetto <em>Ricevuta numero 12 del 08/12/2026</em>, il
+          testo scritto nelle Impostazioni e il PDF allegato. Se l'invio non riesce, la ricevuta resta emessa
+          comunque, e si riprova dall'elenco.
+        </p>
+        <p>
+          In <strong>Ricevute emesse</strong> la colonna <strong>Email</strong> mostra l'ultimo invio:{' '}
+          <Pulsante icona={MailCheck} nome='inviata' /> o <Pulsante icona={MailWarning} nome='non riuscita' />,
+          con indirizzo, data ed eventuale errore al passaggio del mouse. Nessuna icona vuol dire mai inviata.{' '}
+          <Pulsante icona={Send} nome='Invia per email' /> manda (o rimanda) quella ricevuta, con l'indirizzo
+          proposto e modificabile.
+        </p>
+        <p>
+          Per mandarne tante insieme, spunta le ricevute nella prima colonna e premi{' '}
+          <strong>Invia selezionate</strong> (al massimo 50 per volta). Ciascuna va all'email del socio o, per le
+          libere, all'ultimo indirizzo usato; quelle senza indirizzo vengono saltate e mostrate. Le ricevute
+          già inviate restano fuori, a meno di spuntare <strong>Includi anche le già inviate</strong>. Alla
+          fine vedi l'esito di ognuna, e quelle non riuscite restano selezionate per riprovare.
         </p>
       </>
     ),
@@ -515,6 +552,19 @@ export const SEZIONI: Sezione[] = [
             <li>
               <strong>Ricevute</strong>: intestazione e piè di pagina dei PDF. Valgono dalla ricevuta
               successiva; quelle già emesse restano come sono.
+            </li>
+          )}
+          {c.moduli.ricevute && (
+            <li>
+              <strong>Invio email</strong>: la casella da cui partono le ricevute. Scrivi server SMTP,{' '}
+              <strong>Sicurezza</strong> (di solito STARTTLS con porta 587), utente e password, il nome e
+              l'indirizzo del mittente (vuoto, vale l'utente), a cui arrivano anche le risposte, e il testo dell'email. Con Gmail
+              serve la verifica in due passaggi e una <strong>password per le app</strong>, non quella normale.
+              La password non si rilegge: il campo resta vuoto, l'etichetta dice <strong>Password (salvata)</strong> e
+              lasciarlo vuoto la conserva. Dopo{' '}
+              <strong>Salva la casella</strong>, scrivi un indirizzo e premi{' '}
+              <Pulsante icona={Send} nome="Invia un'email di prova" /> per controllare che tutto funzioni,
+              guardando anche nello spam.
             </li>
           )}
           <li>

@@ -79,9 +79,13 @@ const ROUTES: Array<{
   // stesso inciampo già risolto con /api/incontri/rendiconta.
   { pattern: /^\/api\/documenti\/voci$/,             handler: documentiHandler, param: null, modulo: 'ricevute' },
   { pattern: /^\/api\/documenti\/anteprima$/,        handler: documentiHandler, param: null, modulo: 'ricevute' },
+  { pattern: /^\/api\/documenti\/([^/]+)\/invio$/,  handler: documentiHandler, param: 'id',  modulo: 'ricevute' },
   { pattern: /^\/api\/documenti\/([^/]+)$/,          handler: documentiHandler, param: 'id',  modulo: 'ricevute' },
   { pattern: /^\/api\/documenti$/,                    handler: documentiHandler, param: null, modulo: 'ricevute' },
   { pattern: /^\/api\/impostazioni$/,                handler: impostazioniHandler, param: null },
+  // L'email di prova della casella delle ricevute (spec 017): esiste solo
+  // col modulo Ricevute, come le rotte di /api/documenti.
+  { pattern: /^\/api\/impostazioni\/email-prova$/, handler: impostazioniHandler, param: null, modulo: 'ricevute' },
   // Anni e loro chiusura (spec 015). Le due azioni hanno un segmento proprio
   // dopo l'anno, quindi l'ordine fra queste righe non conta.
   { pattern: /^\/api\/anni\/([^/]+)\/verifica-chiusura$/, handler: anniHandler, param: 'anno' },

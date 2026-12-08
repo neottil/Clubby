@@ -74,5 +74,21 @@ services:
              MIGRATIONS_DIR=/migra/auth DB_NAME=clubby_auth DB_USER=clubby_auth DB_PASSWORD=clubby_auth sh /migra/migra.sh"
     restart: 'no'
 
+  # Casella finta per provare l'invio delle ricevute per email (spec 017):
+  # accetta qualunque utente e password, non consegna niente a nessuno e
+  # mostra la posta ricevuta su http://localhost:8025. In Impostazioni, card
+  # "Invio email": server localhost, porta 1025, sicurezza "Nessuna"
+  # (consentita solo con EMAIL_CONSENTI_SENZA_TLS=true nel backend/.env),
+  # utente e password a piacere. È la stessa immagine dei test delle API.
+  mailpit:
+    image: axllent/mailpit:v1.27
+    container_name: clubby-mailpit
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: "true"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "true"
+
 volumes:
   postgres_data:

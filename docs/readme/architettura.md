@@ -4,8 +4,8 @@
 Tre moduli applicativi, indipendenti fra loro e deployati separatamente:
 
 - **Frontend**: React 19 + Vite + TypeScript
-- **Backend** (`backend/`): Node.js 24, server HTTP nativo, i dati dell'associazione
-- **Authorizer** (`authorizer/`): Node.js 24, autenticazione — account, ruoli, token
+- **Backend** (`backend/`): Node.js 26, server HTTP nativo, i dati dell'associazione
+- **Authorizer** (`authorizer/`): Node.js 26, autenticazione — account, ruoli, token
 - **Database**: PostgreSQL 16, un'istanza con due database separati e utenti distinti
 - **Deploy target**: Docker / Kubernetes su VPC privata
 

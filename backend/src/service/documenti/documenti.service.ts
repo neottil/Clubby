@@ -103,7 +103,7 @@ const MAX_RIGHE_LIBERE = 50;
  * underscore, niente intestatario: il nome finisce sul disco di chi scarica, e
  * non c'è motivo di portarci dentro il nome di una persona.
  */
-function nomeFile(numero: number, anno: number): string {
+export function nomeFile(numero: number, anno: number): string {
   return `ricevuta_${anno}_${numero}.pdf`;
 }
 
@@ -389,9 +389,30 @@ export interface ListDocumentiOptions {
   offset?: number;
 }
 
-export interface PaginaDocumenti {
+/** L'ultimo tentativo di invio per email di una ricevuta (spec 017). */
+export interface UltimoInvio {
+  inviato_il: string;
+  destinatario: string;
+  esito: 'inviato' | 'errore';
+  errore: string | null;
+}
+
+export interface RigaElencoDocumenti extends Documento {
   /** `nome` e `cognome` del socio; null per le ricevute libere. */
-  rows: Array<Documento & { nome: string | null; cognome: string | null }>;
+  nome: string | null;
+  cognome: string | null;
+  /** Null se la ricevuta non è mai stata inviata. */
+  ultimo_invio: UltimoInvio | null;
+  /**
+   * L'indirizzo che un invio senza destinatario userebbe: l'email ATTUALE
+   * della scheda socio, o per una libera l'ultimo usato. Null se non ce n'è
+   * uno: l'invio multiplo salta queste ricevute, quello singolo lo chiede.
+   */
+  email_proposta: string | null;
+}
+
+export interface PaginaDocumenti {
+  rows: RigaElencoDocumenti[];
   total: number;
 }
 
@@ -423,13 +444,26 @@ export async function listDocumenti(options: ListDocumentiOptions = {}): Promise
   const result = await query(
     `SELECT d.id, d.anno, d.numero, d.data_documento, d.socio_id, d.intestatario,
             d.causale, d.importo, d.importo_lettere, d.nome_file, d.emesso_da,
-            d.created_at, s.nome, s.cognome,
+            d.created_at, s.nome, s.cognome, s.email AS email_socio,
+            ui.created_at AS invio_il, ui.destinatario AS invio_destinatario,
+            ui.esito AS invio_esito, ui.errore AS invio_errore,
             COUNT(*) OVER() AS total_count
        FROM documento d
        -- LEFT: le ricevute libere (spec 013) non hanno un socio, e con una
        -- JOIN semplice sparirebbero dall'elenco. Il filtro per socio le
        -- esclude comunque, perché NULL non è uguale a nessun id.
        LEFT JOIN socio s ON s.id = d.socio_id
+       -- L'ultimo tentativo di invio (spec 017): conta quello, non "almeno
+       -- uno riuscito", perché un invio fallito dopo uno andato a buon fine è
+       -- ciò su cui l'admin deve agire. Una riga per ricevuta, dall'indice
+       -- (documento_id, created_at DESC).
+       LEFT JOIN LATERAL (
+         SELECT di.created_at, di.destinatario, di.esito, di.errore
+           FROM documento_invio di
+          WHERE di.documento_id = d.id
+          ORDER BY di.created_at DESC
+          LIMIT 1
+       ) ui ON true
        ${whereSql}
       ORDER BY d.anno DESC, d.numero DESC
       LIMIT :limit OFFSET :offset`,
@@ -437,12 +471,27 @@ export async function listDocumenti(options: ListDocumentiOptions = {}): Promise
   );
 
   const total = result.rows.length > 0 ? Number(result.rows[0].total_count) : 0;
-  const rows = result.rows.map(row => {
-    const { total_count: _n, nome, cognome, ...documento } = row as Record<string, unknown>;
+  const rows = result.rows.map((row): RigaElencoDocumenti => {
+    const {
+      total_count: _n, nome, cognome, email_socio,
+      invio_il, invio_destinatario, invio_esito, invio_errore,
+      ...documento
+    } = row as Record<string, unknown>;
+    const ultimoInvio: UltimoInvio | null = invio_il
+      ? {
+          inviato_il: invio_il as string,
+          destinatario: invio_destinatario as string,
+          esito: invio_esito as UltimoInvio['esito'],
+          errore: (invio_errore as string) ?? null,
+        }
+      : null;
+    const emailSocio = typeof email_socio === 'string' && email_socio.trim() ? email_socio.trim() : null;
     return {
       ...toDocumento(documento),
       nome: (nome as string) ?? null,
       cognome: (cognome as string) ?? null,
+      ultimo_invio: ultimoInvio,
+      email_proposta: documento.socio_id ? emailSocio : (ultimoInvio?.destinatario ?? null),
     };
   });
 

@@ -13,7 +13,9 @@
  *      `TEST_DEBUG=1`). Ogni file, nel proprio processo, clona i modelli in
  *      due database suoi e vi avvia contro backend e authorizer: vedi
  *      ambiente.ts;
- *   4. spegne Postgres e la rete della suite, anche su Ctrl+C.
+ *   4. avvia un Mailpit, il server di posta finto su cui i test mandano le
+ *      ricevute per email (spec 017) e da cui le rileggono;
+ *   5. spegne Postgres, Mailpit e la rete della suite, anche su Ctrl+C.
  *
  * Il database di sviluppo non c'entra in nessun passaggio: l'unico database
  * che la suite conosce è questo container, e i file di test non partono se
@@ -29,7 +31,7 @@
  */
 
 import { spawn } from 'node:child_process';
-import { generateKeyPairSync } from 'node:crypto';
+import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { readdirSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -40,6 +42,14 @@ const QUI = dirname(fileURLToPath(import.meta.url));
 const RADICE = join(QUI, '..', '..');
 
 const IMMAGINE_POSTGRES = 'postgres:18.3-alpine';
+// La stessa versione del servizio "mailpit" di docker-compose.yml.
+const IMMAGINE_MAILPIT = 'axllent/mailpit:v1.27';
+/**
+ * L'unica casella che Mailpit accetta: con credenziali fisse si prova anche
+ * l'accesso rifiutato (password sbagliata), oltre all'invio riuscito.
+ */
+const SMTP_UTENTE = 'ricevute@clubby.test';
+const SMTP_PASSWORD = 'Casella_di_prova_17';
 // Lo stesso utente che crea i database in docker-compose.yml: è il
 // superutente del container, e serve tale per clonare i modelli.
 const PG_UTENTE = 'clubby';
@@ -89,9 +99,11 @@ try {
 // "reaper" (Ryuk), che toglie i container quando questo processo sparisce.
 let rete: Awaited<ReturnType<Network['start']>> | undefined;
 let postgres: Awaited<ReturnType<PostgreSqlContainer['start']>> | undefined;
+let mailpit: Awaited<ReturnType<GenericContainer['start']>> | undefined;
 let chiusura: Promise<void> | undefined;
 function chiudi(): Promise<void> {
   chiusura ??= (async () => {
+    await mailpit?.stop().catch(() => {});
     await postgres?.stop().catch(() => {});
     await rete?.stop().catch(() => {});
   })();
@@ -156,7 +168,26 @@ try {
   await migra(MODELLO_AUTH, AUTH_UTENTE, AUTH_UTENTE, '/migra/auth');
 
   // ------------------------------------------------------------
-  // 3. I file di test
+  // 3. Mailpit
+  // ------------------------------------------------------------
+  // Uno per esecuzione, condiviso dai file: ogni test manda a indirizzi
+  // propri (con il pid e un contatore) e cerca solo quelli. Senza TLS, che
+  // Mailpit non ha: il backend lo accetta solo con EMAIL_CONSENTI_SENZA_TLS,
+  // che la suite gli passa e un ambiente vero no.
+  mailpit = await new GenericContainer(IMMAGINE_MAILPIT)
+    .withNetwork(rete)
+    .withNetworkAliases('mailpit')
+    .withExposedPorts(1025, 8025)
+    .withEnvironment({
+      MP_SMTP_AUTH: `${SMTP_UTENTE}:${SMTP_PASSWORD}`,
+      MP_SMTP_AUTH_ALLOW_INSECURE: 'true',
+      MP_MAX_MESSAGES: '5000',
+    })
+    .withWaitStrategy(Wait.forHttp('/livez', 8025))
+    .start();
+
+  // ------------------------------------------------------------
+  // 4. I file di test
   // ------------------------------------------------------------
   // La chiave di firma dei token: una per esecuzione, passata all'authorizer
   // invece di lasciargli leggere quella dell'authorizer/.env dell'utente.
@@ -180,6 +211,15 @@ try {
     // Le "\n" scritte come due caratteri: tokens.ts dell'authorizer le
     // riconverte, ed è la forma che regge ovunque una variabile d'ambiente.
     TEST_CHIAVE_JWT: privateKey.replace(/\n/g, '\\n'),
+    // Mailpit: l'API per rileggere i messaggi, e la casella da configurare.
+    TEST_MAILPIT_API: `http://${mailpit.getHost()}:${mailpit.getMappedPort(8025)}`,
+    TEST_SMTP_HOST: mailpit.getHost(),
+    TEST_SMTP_PORTA: String(mailpit.getMappedPort(1025)),
+    TEST_SMTP_UTENTE: SMTP_UTENTE,
+    TEST_SMTP_PASSWORD: SMTP_PASSWORD,
+    // La chiave con cui il backend cifra la password della casella: una per
+    // esecuzione, come quella dei token.
+    TEST_SECRETS_ENCRYPTION_KEY: randomBytes(32).toString('base64'),
   };
 
   console.log(`[test] Database modello pronti. ${file.length} file, ${parallelismo} alla volta` +

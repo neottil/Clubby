@@ -1296,6 +1296,13 @@ paths:
 
         Una ricevuta emessa **non si annulla e non si elimina**: è per questo che
         esiste l'anteprima.
+
+        **Crea e invia** (spec 017): con `invia_email: true` la ricevuta parte per
+        email subito dopo l'emissione, a `email` o, se omessa, all'email della scheda
+        del socio. Il destinatario si risolve **prima** di emettere: senza un
+        indirizzo valido risponde `400` e non emette niente. L'invio avviene dopo il
+        commit: un invio non riuscito (casella non configurata, server che rifiuta)
+        non tocca l'emissione e torna come esito in `invio`.
       requestBody:
         required: true
         content:
@@ -1362,6 +1369,123 @@ paths:
           $ref: '#/components/responses/NonTrovato'
 
   # ---------------------------------------------------------------------------
+  /api/documenti/{id}/invio:
+    post:
+      tags: [Documenti]
+      summary: Invia (o reinvia) una ricevuta per email
+      description: |
+        Solo admin, modulo ricevute (spec 017). Manda il PDF conservato in allegato,
+        con oggetto `Ricevuta numero <numero> del <gg/mm/aaaa>` e il testo scritto in
+        Impostazioni, dalla casella configurata lì.
+
+        Il destinatario è `destinatario`, se presente (vale per questo invio e **non**
+        si salva sulla scheda); altrimenti l'email della scheda del socio, o per una
+        ricevuta libera l'ultimo indirizzo usato. Ogni tentativo che arriva al server
+        di posta si registra, riuscito o no, e compare in `ultimo_invio` dell'elenco.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                destinatario:
+                  type: string
+                  format: email
+                  maxLength: 254
+      responses:
+        '200':
+          description: Ricevuta inviata
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EsitoInvio'
+        '400':
+          $ref: '#/components/responses/RichiestaNonValida'
+        '401':
+          $ref: '#/components/responses/NonAutenticato'
+        '403':
+          $ref: '#/components/responses/AccessoNegato'
+        '404':
+          $ref: '#/components/responses/NonTrovato'
+        '409':
+          description: |
+            La casella non è pronta: non configurata, manca `SECRETS_ENCRYPTION_KEY`, o la
+            password salvata non si decifra più e va reinserita. Niente si registra.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errore'
+        '502':
+          description: |
+            Il server di posta ha rifiutato o non ha risposto (autenticazione,
+            connessione, timeout). Il tentativo resta registrato come errore.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errore'
+
+  # ---------------------------------------------------------------------------
+  /api/impostazioni/email-prova:
+    post:
+      tags: [Impostazioni]
+      summary: Email di prova dalla casella delle ricevute
+      description: |
+        Solo admin, modulo ricevute (spec 017). Usa la casella **salvata**, la stessa
+        dell'invio delle ricevute: non accetta parametri SMTP nel corpo.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [destinatario]
+              properties:
+                destinatario:
+                  type: string
+                  format: email
+                  maxLength: 254
+      responses:
+        '200':
+          description: Email inviata
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [esito, destinatario]
+                properties:
+                  esito:
+                    type: string
+                    enum: [inviato]
+                  destinatario:
+                    type: string
+        '400':
+          $ref: '#/components/responses/RichiestaNonValida'
+        '401':
+          $ref: '#/components/responses/NonAutenticato'
+        '403':
+          $ref: '#/components/responses/AccessoNegato'
+        '409':
+          description: La casella non è pronta (vedi `/api/documenti/{id}/invio`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errore'
+        '502':
+          description: Il server di posta ha rifiutato o non ha risposto, con il motivo.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errore'
+
+  # ---------------------------------------------------------------------------
   /api/impostazioni:
     get:
       tags: [Impostazioni]
@@ -1381,7 +1505,13 @@ paths:
     patch:
       tags: [Impostazioni]
       summary: Modifica i parametri dell'associazione
-      description: Solo admin. Si aggiornano solo i campi presenti.
+      description: |
+        Solo admin. Si aggiornano solo i campi presenti.
+
+        Casella delle ricevute (spec 017, solo a modulo ricevute acceso): tutti i
+        campi si validano prima di scrivere. `smtp_password` si salva cifrata con
+        `SECRETS_ENCRYPTION_KEY` e non torna mai: omessa resta com'è, `""` o `null` la
+        cancella; senza la chiave salvarla risponde `409`.
       requestBody:
         required: true
         content:
@@ -1401,6 +1531,12 @@ paths:
           $ref: '#/components/responses/NonAutenticato'
         '403':
           $ref: '#/components/responses/AccessoNegato'
+        '409':
+          description: "`smtp_password` presente ma manca `SECRETS_ENCRYPTION_KEY` per cifrarla."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errore'
 
   # ---------------------------------------------------------------------------
   /api/anni:
@@ -2521,6 +2657,12 @@ components:
           maxItems: 50
           items:
             $ref: '#/components/schemas/RigaLibera'
+        invia_email:
+          $ref: '#/components/schemas/InviaEmail'
+        email:
+          type: string
+          format: email
+          description: Con `invia_email`, obbligatoria per una libera (non ha una scheda da cui prenderla).
 
     RigaLibera:
       type: object
@@ -2553,6 +2695,35 @@ components:
           maxItems: 200
           items:
             $ref: '#/components/schemas/RiferimentoVoce'
+        invia_email:
+          $ref: '#/components/schemas/InviaEmail'
+        email:
+          type: string
+          format: email
+          description: Con `invia_email`, l'indirizzo per questo invio; omessa = l'email della scheda del socio. Non si salva sulla scheda.
+
+    InviaEmail:
+      type: boolean
+      description: |
+        "Crea e invia" (spec 017, modulo ricevute): `true` manda la ricevuta per email
+        dopo l'emissione. Vale solo il valore esatto `true`.
+
+    EsitoInvio:
+      type: object
+      required: [esito, destinatario, inviato_il, errore]
+      description: Un tentativo di invio per email di una ricevuta (spec 017).
+      properties:
+        esito:
+          type: string
+          enum: [inviato, errore]
+        destinatario:
+          type: string
+        inviato_il:
+          type: string
+          format: date-time
+        errore:
+          type: [string, 'null']
+          description: Il motivo, ripulito da dati sensibili, quando `esito` è `errore`.
 
     AnteprimaDocumento:
       type: object
@@ -2602,6 +2773,11 @@ components:
           example: ricevuta_2026_41.pdf
         pdf_base64:
           type: string
+        invio:
+          description: Con `invia_email`, l'esito dell'invio; altrimenti `null`.
+          oneOf:
+            - $ref: '#/components/schemas/EsitoInvio'
+            - type: 'null'
 
     Documento:
       type: object
@@ -2649,6 +2825,28 @@ components:
           description: Nome ATTUALE del socio, dalla giuntura con la sua scheda; `null` per le ricevute libere.
         cognome:
           type: [string, 'null']
+        ultimo_invio:
+          description: L'ultimo tentativo di invio per email (spec 017), `null` se mai inviata.
+          oneOf:
+            - type: object
+              required: [inviato_il, destinatario, esito, errore]
+              properties:
+                inviato_il:
+                  type: string
+                  format: date-time
+                destinatario:
+                  type: string
+                esito:
+                  type: string
+                  enum: [inviato, errore]
+                errore:
+                  type: [string, 'null']
+            - type: 'null'
+        email_proposta:
+          type: [string, 'null']
+          description: |
+            L'indirizzo che il reinvio propone: l'email attuale del socio, o per una
+            ricevuta libera l'ultimo destinatario usato.
 
     PaginaDocumenti:
       type: object
@@ -2692,6 +2890,51 @@ components:
           description: |
             Piè di pagina delle ricevute, tipicamente la clausola sull'esenzione
             dall'imposta di bollo.
+        smtp_host:
+          type: string
+          maxLength: 255
+          description: Casella delle ricevute (spec 017). Questi campi ci sono solo a modulo ricevute acceso.
+        smtp_porta:
+          type: integer
+          minimum: 1
+          maximum: 65535
+        smtp_sicurezza:
+          type: string
+          enum: [starttls, ssl, nessuna]
+          description: "`nessuna` solo con `EMAIL_CONSENTI_SENZA_TLS=true` (Mailpit in locale e nei test)."
+        smtp_utente:
+          type: string
+          maxLength: 255
+        smtp_password:
+          type: [string, 'null']
+          maxLength: 500
+          writeOnly: true
+          description: Solo in scrittura, salvata cifrata. Omessa resta com'è; `""` o `null` la cancella.
+        email_mittente_nome:
+          type: string
+          maxLength: 200
+        email_mittente_indirizzo:
+          type: string
+          maxLength: 254
+          description: Vuoto = l'utente della casella. Le risposte arrivano qui.
+        ricevuta_email_testo:
+          type: string
+          maxLength: 2000
+          description: Corpo dell'email delle ricevute; l'oggetto è automatico.
+        smtp_password_impostata:
+          type: boolean
+          readOnly: true
+        email_configurata:
+          type: boolean
+          readOnly: true
+          description: Host, utente e password impostati, e chiave di cifratura presente.
+        email_cifratura_disponibile:
+          type: boolean
+          readOnly: true
+          description: "`SECRETS_ENCRYPTION_KEY` impostata e valida."
+        email_senza_tls_consentito:
+          type: boolean
+          readOnly: true
 
     Anno:
       type: object

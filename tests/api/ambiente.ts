@@ -34,12 +34,18 @@ export interface Configurazione {
   RECHARGE_MODE?: string;
   ENABLE_MODULE_TESSERAMENTO?: 'true' | 'false';
   ENABLE_MODULE_RICEVUTE?: 'true' | 'false';
+  /**
+   * La chiave con cui il backend cifra la password della casella (spec 017).
+   * Di default quella dell'esecuzione; '' per provare un backend senza.
+   */
+  SECRETS_ENCRYPTION_KEY?: string;
 }
 
 const PREDEFINITA: Required<Configurazione> = {
   RECHARGE_MODE: 'free',
   ENABLE_MODULE_TESSERAMENTO: 'true',
   ENABLE_MODULE_RICEVUTE: 'true',
+  SECRETS_ENCRYPTION_KEY: process.env.TEST_SECRETS_ENCRYPTION_KEY ?? '',
 };
 
 /**
@@ -261,6 +267,29 @@ async function tabelleDaAzzerare(p: pg.Pool): Promise<string[]> {
 }
 
 // ------------------------------------------------------------
+// Casella di posta (spec 017)
+// ------------------------------------------------------------
+/**
+ * I campi di `PATCH /api/impostazioni` che puntano il backend al Mailpit
+ * della suite. L'indirizzo dipende da dove gira il backend: dai sorgenti è un
+ * processo sull'host, e raggiunge la porta pubblicata; dall'immagine è un
+ * container sulla rete della suite, e usa il nome del servizio.
+ */
+export function casellaDiProva(sovrascrivi: Record<string, unknown> = {}): Record<string, unknown> {
+  const dalleImmagini = !!(immagineBackend && immagineAuthorizer);
+  return {
+    smtp_host: dalleImmagini ? 'mailpit' : env.TEST_SMTP_HOST,
+    smtp_porta: dalleImmagini ? 1025 : Number(env.TEST_SMTP_PORTA),
+    smtp_sicurezza: 'nessuna',
+    smtp_utente: env.TEST_SMTP_UTENTE,
+    smtp_password: env.TEST_SMTP_PASSWORD,
+    email_mittente_nome: 'ASD Prova_test',
+    email_mittente_indirizzo: env.TEST_SMTP_UTENTE,
+    ...sovrascrivi,
+  };
+}
+
+// ------------------------------------------------------------
 // usaAmbiente
 // ------------------------------------------------------------
 export interface Ambiente {
@@ -320,7 +349,7 @@ export function usaAmbiente(configurazione: Configurazione = {}): Ambiente {
           AUTH_ISSUER: issuer, AUTH_JWT_PRIVATE_KEY: env.TEST_CHIAVE_JWT,
         });
         backend = await daImmagine(immagineBackend, `backend-t${process.pid}`, 3000, {
-          ...comuni, ...config,
+          ...comuni, ...config, EMAIL_CONSENTI_SENZA_TLS: 'true',
           DB_NAME: DB_APP, DB_USER: env.TEST_PG_UTENTE, DB_PASSWORD: env.TEST_PG_PASSWORD,
           AUTH_ISSUER: issuer, AUTH_INTERNAL_URL: issuer,
           BRANDING_DIR: '/app/branding', LOGO_FILE,
@@ -336,7 +365,7 @@ export function usaAmbiente(configurazione: Configurazione = {}): Ambiente {
           AUTH_ISSUER: ISSUER_LOCALE, AUTH_JWT_PRIVATE_KEY: env.TEST_CHIAVE_JWT,
         }, 9230);
         backend = await daiSorgenti('backend', {
-          ...comuni, ...config,
+          ...comuni, ...config, EMAIL_CONSENTI_SENZA_TLS: 'true',
           DB_NAME: DB_APP, DB_USER: env.TEST_PG_UTENTE, DB_PASSWORD: env.TEST_PG_PASSWORD,
           AUTH_ISSUER: ISSUER_LOCALE, AUTH_INTERNAL_URL: authorizer.url,
           BRANDING_DIR: join(RADICE, 'branding'), LOGO_FILE,

@@ -28,6 +28,11 @@ import {
   getDocumentoConPdf,
   type EmissioneInput,
 } from '../service/documenti/documenti.service.js';
+import {
+  inviaRicevuta,
+  inviaDopoEmissione,
+  destinatarioPerEmissione,
+} from '../service/documenti/invio.service.js';
 import { getSocioByViewerId } from '../service/soci.service.js';
 import { corpoJson } from '../util/corpo.js';
 import { intParam } from '../util/paginazione.js';
@@ -166,6 +171,18 @@ export const handler = async (
     }
 
     // -----------------------------------------------------------
+    // POST /api/documenti/:id/invio — manda la ricevuta per email (spec 017)
+    //
+    // Body: { destinatario? }. Senza, l'email della scheda socio o, per una
+    // libera, l'ultimo indirizzo usato. 409 se la casella non è pronta, 502
+    // se il server di posta rifiuta (e il tentativo resta registrato).
+    // -----------------------------------------------------------
+    if (metodo === 'POST' && id && percorso.endsWith('/invio')) {
+      const body = corpoJson(event);
+      return ok(await inviaRicevuta(id, body.destinatario, auth.userId));
+    }
+
+    // -----------------------------------------------------------
     // POST /api/documenti/anteprima — genera il PDF senza scrivere niente
     // -----------------------------------------------------------
     if (metodo === 'POST' && percorso.endsWith('/anteprima')) {
@@ -208,12 +225,22 @@ export const handler = async (
     // -----------------------------------------------------------
     // POST /api/documenti — emissione definitiva
     // -----------------------------------------------------------
+    // Con `invia_email: true` ("Crea e invia", spec 017) la ricevuta parte
+    // per email subito dopo l'emissione, all'indirizzo `email` o a quello
+    // della scheda socio. L'indirizzo si risolve PRIMA di emettere: senza,
+    // 400 e nessuna ricevuta. Un invio non riuscito invece non tocca
+    // l'emissione, e torna come esito in `invio`.
     if (metodo === 'POST') {
-      const { documento, pdf } = await emettiDocumento(
-        leggiEmissione(corpoJson(event)),
-        auth.userId
-      );
+      const body = corpoJson(event);
+      const input = leggiEmissione(body);
+      const daInviare = body.invia_email === true;
+      const a = daInviare
+        ? await destinatarioPerEmissione('socioId' in input ? input.socioId : null, body.email)
+        : null;
+      const { documento, pdf } = await emettiDocumento(input, auth.userId);
+      const invio = a ? await inviaDopoEmissione(documento, pdf, a, auth.userId) : null;
       return created({
+        invio,
         id: documento.id,
         anno: documento.anno,
         numero: documento.numero,

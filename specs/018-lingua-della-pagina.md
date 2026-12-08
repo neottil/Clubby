@@ -5,7 +5,7 @@
 - [x] Draft
 - [x] Approvata (Luca, 2026-12-07)
 - [x] In test (utente)
-- [ ] Completata
+- [x] Completata
 
 **Versioni**: `frontend 2.16.1`. Backend, authorizer e database non si toccano.
 

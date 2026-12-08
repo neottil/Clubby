@@ -80,6 +80,11 @@ jobs:
           DB_NAME: ${{ steps.ambiente.outputs.db_name }}
           DB_USER: ${{ steps.ambiente.outputs.db_name }}
           DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          # Chiave che cifra nel database la password della casella delle
+          # ricevute (spec 017). Facoltativa, quindi non è nel controllo dei
+          # Secret obbligatori: se manca, il Secret k8s la ha vuota e il
+          # backend tiene spento l'invio per email, senza fermare il deploy.
+          SECRETS_ENCRYPTION_KEY: ${{ secrets.SECRETS_ENCRYPTION_KEY }}
           AUTH_DOMAIN: ${{ vars.AUTH_DOMAIN }}
           APP_DOMAIN: ${{ vars.APP_DOMAIN }}
           APP_VERSION: ${{ inputs.image_tag }}
@@ -101,7 +106,7 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq gettext-base
           mkdir -p k8s/rendered
-          VARS='$KUBE_NAMESPACE $BACKEND_IMAGE $BACKEND_PORT $DB_HOST $DB_PORT $DB_NAME $DB_USER $DB_PASSWORD $AUTH_DOMAIN $APP_DOMAIN $APP_VERSION $ENABLE_MODULE_TESSERAMENTO $ENABLE_MODULE_RICEVUTE $RECHARGE_MODE $LOGO_FILE'
+          VARS='$KUBE_NAMESPACE $BACKEND_IMAGE $BACKEND_PORT $DB_HOST $DB_PORT $DB_NAME $DB_USER $DB_PASSWORD $SECRETS_ENCRYPTION_KEY $AUTH_DOMAIN $APP_DOMAIN $APP_VERSION $ENABLE_MODULE_TESSERAMENTO $ENABLE_MODULE_RICEVUTE $RECHARGE_MODE $LOGO_FILE'
           # Prefisso "backend-" nel nome renderizzato: frontend usa file con lo
           # stesso nome (deployment.yaml, service.yaml, ...) nella propria
           # cartella, ma sulla VPS finiscono nella STESSA directory di deploy

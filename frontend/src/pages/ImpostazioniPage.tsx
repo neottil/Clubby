@@ -10,6 +10,7 @@ import { euro } from '../utils/formato';
 import SocioSelect from '../components/SocioSelect';
 import CardCollassabile from '../components/CardCollassabile';
 import CardAnni from '../components/CardAnni';
+import CardEmailRicevute from '../components/CardEmailRicevute';
 import BottoneIcona from '../components/BottoneIcona';
 import Conferma from '../components/Conferma';
 import { useConferma } from '../hooks/useConferma';
@@ -656,6 +657,10 @@ export default function ImpostazioniPage() {
         </p>
       </CardCollassabile>
       )}
+
+      {/* La casella da cui partono le ricevute (spec 017): col modulo Ricevute,
+          sempre visibile anche se non configurata, perché tocca all'admin farlo. */}
+      {config.moduli.ricevute && <CardEmailRicevute api={api} />}
 
       {/* Listino attività */}
       <CardCollassabile

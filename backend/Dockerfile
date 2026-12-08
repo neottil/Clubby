@@ -12,7 +12,7 @@
 # interi, e una cosa del genere non deve trovarsi a portata di `kubectl exec`
 # su un pod di staging. Si esegue dalla propria macchina, puntando
 # esplicitamente al database che si vuole distruggere.
-FROM node:24-alpine
+FROM node:26-alpine
 WORKDIR /app
 ENV NODE_ENV=production
 

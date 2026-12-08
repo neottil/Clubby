@@ -41,7 +41,7 @@ for coppia in "admin:$ADMIN_PASSWORD" "demo:$DEMO_PASSWORD"; do
   nome="${coppia%%:*}"; valore="${coppia#*:}"
   if [ "${#valore}" -lt 10 ]; then
     echo "ERRORE: la password $nome è assente o più corta di 10 caratteri." >&2
-    [ "$nome" = admin ] && echo "  Imposta SEED_ADMIN_PASSWORD o INITIAL_ADMIN_PASSWORD in authorizer/.env." >&2
+    [ "$nome" = admin ] && echo "  Imposta INITIAL_ADMIN_PASSWORD in authorizer/.env, oppure passa SEED_ADMIN_PASSWORD come variabile d'ambiente." >&2
     exit 1
   fi
 done

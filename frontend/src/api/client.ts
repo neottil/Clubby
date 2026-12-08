@@ -494,7 +494,25 @@ export interface Documento {
   /** Dalla JOIN con socio: il nome ATTUALE. Null per le ricevute libere. */
   nome: string | null;
   cognome: string | null;
+  /** L'ultimo tentativo di invio per email (spec 017); null se mai inviata. */
+  ultimo_invio: UltimoInvio | null;
+  /**
+   * L'indirizzo a cui andrebbe un invio senza destinatario: l'email attuale
+   * del socio, o per una libera l'ultimo usato. Null se non ce n'è uno.
+   */
+  email_proposta: string | null;
 }
+
+/** Un tentativo di invio di una ricevuta per email (spec 017). */
+export interface UltimoInvio {
+  inviato_il: string;
+  destinatario: string;
+  esito: 'inviato' | 'errore';
+  errore: string | null;
+}
+
+/** Esito di un invio: quello di POST /invio, o quello di "Crea e invia". */
+export type EsitoInvio = UltimoInvio;
 
 /** Ricevuta di un socio: le voci si scelgono fra quelle da documentare. */
 export interface EmissioneSocio {
@@ -518,7 +536,16 @@ export interface EmissioneLibera {
   righe: RigaLibera[];
 }
 
-export type EmissioneInput = EmissioneSocio | EmissioneLibera;
+/**
+ * "Crea e invia" (spec 017): `invia_email` manda la ricevuta subito dopo
+ * l'emissione, a `email` o, per un socio, all'email della sua scheda.
+ */
+export interface OpzioniInvio {
+  invia_email?: boolean;
+  email?: string;
+}
+
+export type EmissioneInput = (EmissioneSocio | EmissioneLibera) & OpzioniInvio;
 
 /** Esito dell'anteprima: il PDF da mostrare, più i dati che lo accompagnano. */
 export interface AnteprimaDocumento {
@@ -539,6 +566,8 @@ export interface DocumentoEmesso {
   importo_lettere: string;
   nome_file: string;
   pdf_base64: string;
+  /** Null se non si è chiesto l'invio; altrimenti com'è andato. */
+  invio: EsitoInvio | null;
 }
 
 /** Un socio con il suo ultimo rinnovo del tesseramento (null se mai tesserato). */
@@ -584,6 +613,39 @@ export interface Impostazioni {
   /** Piè di pagina delle ricevute, tipicamente la clausola sul bollo. */
   ricevuta_pie_pagina: string;
 }
+
+/** Sicurezza della connessione al server di posta. */
+export type SicurezzaSmtp = 'starttls' | 'ssl' | 'nessuna';
+
+/**
+ * La casella da cui partono le ricevute (spec 017), presente nelle
+ * impostazioni solo col modulo Ricevute attivo. La password non torna mai:
+ * si sa solo se è impostata.
+ */
+export interface ImpostazioniEmail {
+  smtp_host: string;
+  smtp_porta: number;
+  smtp_sicurezza: SicurezzaSmtp;
+  smtp_utente: string;
+  smtp_password_impostata: boolean;
+  email_mittente_nome: string;
+  email_mittente_indirizzo: string;
+  ricevuta_email_testo: string;
+  /** Si può inviare: server, utente, password e chiave di cifratura ci sono. */
+  email_configurata: boolean;
+  /** C'è la chiave con cui il backend cifra la password. */
+  email_cifratura_disponibile: boolean;
+  /** Solo in locale: "nessuna" sicurezza è ammessa (Mailpit). */
+  email_senza_tls_consentito: boolean;
+}
+
+/** Ciò che PATCH /api/impostazioni accetta per la casella. */
+export type AggiornamentoEmail = Partial<Omit<ImpostazioniEmail,
+  'smtp_password_impostata' | 'email_configurata' | 'email_cifratura_disponibile' | 'email_senza_tls_consentito'
+>> & {
+  /** Omessa: invariata. null: cancellata. */
+  smtp_password?: string | null;
+};
 
 /** Taglio di ricarica preconfigurato (RECHARGE_MODE = "map"). */
 export interface TaglioRicarica {
@@ -693,6 +755,10 @@ export function createApiClient(token: string | null) {
     // visto in anteprima.
     emettiDocumento: (body: EmissioneInput) =>
       request<DocumentoEmesso>('/api/documenti', { method: 'POST', body: JSON.stringify(body) }, token),
+    // Invio per email (spec 017). Senza destinatario: l'email del socio, o
+    // per una libera l'ultimo indirizzo usato.
+    inviaDocumento: (id: string, destinatario?: string) =>
+      request<EsitoInvio>(`/api/documenti/${id}/invio`, { method: 'POST', body: JSON.stringify(destinatario ? { destinatario } : {}) }, token),
     /**
      * Scarica il PDF conservato di una ricevuta.
      *
@@ -732,9 +798,12 @@ export function createApiClient(token: string | null) {
       request<{ anno: number; chiuso_il: string; chiuso_da: string | null }>(`/api/anni/${anno}/chiusura`, { method: 'POST' }, token),
 
     // Impostazioni dell'associazione (solo admin)
-    getImpostazioni: () => request<Impostazioni>('/api/impostazioni', {}, token),
-    aggiornaImpostazioni: (body: Partial<Impostazioni>) =>
-      request<Impostazioni>('/api/impostazioni', { method: 'PATCH', body: JSON.stringify(body) }, token),
+    // I campi della casella ci sono solo col modulo Ricevute attivo (spec 017).
+    getImpostazioni: () => request<Impostazioni & Partial<ImpostazioniEmail>>('/api/impostazioni', {}, token),
+    aggiornaImpostazioni: (body: Partial<Impostazioni> & AggiornamentoEmail) =>
+      request<Impostazioni & Partial<ImpostazioniEmail>>('/api/impostazioni', { method: 'PATCH', body: JSON.stringify(body) }, token),
+    inviaEmailDiProva: (destinatario: string) =>
+      request<{ esito: 'inviato'; destinatario: string }>('/api/impostazioni/email-prova', { method: 'POST', body: JSON.stringify({ destinatario }) }, token),
 
     // Tagli di ricarica (solo admin). Esistono in ogni modalità: si possono
     // preparare prima di attivare RECHARGE_MODE=map.

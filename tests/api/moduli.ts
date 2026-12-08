@@ -29,6 +29,9 @@ export function rotteRicevute(socioId: string): Richiesta[] {
     ['POST', '/api/documenti', libera],
     ['POST', '/api/documenti/anteprima', { socio_id: socioId, causale: 'prova_test', voci: [] }],
     ['POST', '/api/documenti', { socio_id: socioId, causale: 'prova_test', voci: [] }],
+    // Invio per email (spec 017).
+    ['POST', `/api/documenti/${NESSUNO}/invio`, { destinatario: 'nessuno@clubby.test' }],
+    ['POST', '/api/impostazioni/email-prova', { destinatario: 'nessuno@clubby.test' }],
   ];
 }
 

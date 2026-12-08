@@ -33,4 +33,9 @@ docs {
 
   intestatario è il nome come era al momento dell'emissione; nome e cognome
   sono invece quelli attuali del socio.
+
+  Spec 017: ultimo_invio è l'ultimo tentativo di invio per email,
+    { inviato_il, destinatario, esito: "inviato" | "errore", errore }
+  oppure null se mai inviata. email_proposta è l'indirizzo che il reinvio
+  propone: l'email attuale del socio, o per una libera l'ultimo usato.
 }
