@@ -277,11 +277,20 @@ Dove compare:
 
 ### 9. La notifica e il tocco
 
-- **Titolo**: il nome del club (`TENANT_NAME`, letto dal backend dal
-  contenuto, perché il service worker non legge `config.json`).
-- **Testo** (scelta **S4**, Luca 2026-12-08): "Ricevuta numero 12/2026
-  disponibile", **senza importo**. La notifica si vede anche a telefono
-  bloccato: il numero basta a riconoscerla, l'importo si vede aprendola.
+Come per l'email della 017 (oggetto automatico, corpo scritto dall'admin):
+
+- **Titolo**, automatico (scelta **S4**, Luca 2026-12-08): "Ricevuta numero
+  12/2026 disponibile", con numero e anno della ricevuta, **senza importo**. La
+  notifica si vede anche a telefono bloccato: il numero basta a riconoscerla,
+  l'importo si vede aprendola. Il nome del club non serve nel titolo: iPhone e
+  Android mostrano già, sopra la notifica, il nome dell'app installata.
+- **Testo**, impostato dall'admin (Luca, 2026-12-09) nella card **Ricevute** di
+  Impostazioni, accanto al testo dell'email delle ricevute che la 017 sposta lì
+  (la card *Invio email* resta solo la configurazione della casella). Chiave
+  `ricevuta_notifica_testo`, al più **200 caratteri** (oltre, iPhone e Android
+  lo tagliano), testo semplice senza segnaposto, come quello dell'email. Vuoto
+  vuol dire notifica con il solo titolo. La migrazione lo inizializza con
+  "Tocca per aprirla nell'app."
 - **Icona**: quella del club generata dalla 012.
 - **Al tocco**: si apre l'app (o la si porta in primo piano se è già aperta)
   su una rotta nuova **`/ricevuta/:id`**, per ogni ruolo, che scarica il PDF da
@@ -379,7 +388,7 @@ Decise da Luca il 2026-12-08; passano in Decisioni all'approvazione.
 | S1 | Dove stanno le chiavi VAPID | Generate dal backend e salvate nel database, la privata cifrata con `SECRETS_ENCRYPTION_KEY` della 017 |
 | S2 | Libreria per l'invio | `web-push` dietro `service/push/` |
 | S3 | Notifica non consegnata | L'admin lo vede e sceglie se riprovare o mandare per email; nessun ripiego automatico |
-| S4 | Testo della notifica | "Ricevuta numero 12/2026 disponibile", senza importo |
+| S4 | Testo della notifica | Titolo automatico "Ricevuta numero 12/2026 disponibile", senza importo; sotto, un testo impostato dall'admin nella card Ricevute (aggiunto il 2026-12-09) |
 | S5 | App installata sul computer | Vale come installata |
 
 ## Requisiti
@@ -411,6 +420,7 @@ Ricevute attivo.
 | R17 | Ricevute libere, soci senza account e soci con preferenza email si inviano per email come nella 017, senza nessuna push | `push-invio.test.ts` › "libera, socio senza account e preferenza email: solo email" |
 | R18 | Ogni tentativo scrive in `documento_invio` anche il canale (`email` o `push`) e, per la push, il numero di dispositivi raggiunti; `GET /api/documenti` riporta il canale in `ultimo_invio`, e le risposte di invio lo riportano in `invio` | `push-invio.test.ts` › "il registro e l'elenco riportano canale e dispositivi" |
 | R19 | L'anteprima di una ricevuta di un socio dice se si può inviare (`invio.possibile`: push attiva o casella configurata) e se serve il campo indirizzo (`invio.indirizzo`: l'invio andrà per email), **senza** riportare il canale né la preferenza del socio | `push-invio.test.ts` › "l'anteprima dice se si può inviare e se serve l'indirizzo, senza il canale" |
+| R19-bis | `PATCH /api/impostazioni` salva `ricevuta_notifica_testo` (admin, modulo Ricevute attivo) e rifiuta con 400 un testo oltre 200 caratteri; `GET` lo restituisce; la push di una ricevuta ha come titolo `Ricevuta numero <numero>/<anno> disponibile` e come testo quel valore, o nessun testo se è vuoto | `push-invio.test.ts` › "titolo automatico e testo dalle impostazioni" e "testo vuoto: notifica con il solo titolo"; `impostazioni-email.test.ts` › "rifiuta un testo della notifica oltre 200 caratteri" |
 | R20 | Un account scollegato dalla scheda non riceve più le push delle ricevute di quel socio | `push-invio.test.ts` › "dopo lo scollegamento le push non vanno più ai vecchi dispositivi" |
 | R21 | Il menu mostra **Impostazioni** a chiunque abbia una scheda socio collegata, con il modulo Ricevute attivo; un socio o un istruttore vi vede solo la card *Le tue ricevute*, un admin con scheda la vede sopra le card del club, un admin senza scheda vede la pagina come oggi | Controllo manuale con un socio, un istruttore, un admin con scheda, l'admin iniziale, e con il modulo Ricevute spento (nessuna voce per il socio) |
 | R22 | Nella card, *Notifica nell'app* è disattivata fuori dall'app installata o su un dispositivo senza Web Push, con il motivo e il rimedio (Installa l'app, aggiornare iOS) | Controllo manuale: Safari su iPhone non installato, Chrome Android non installato, computer nel browser |
@@ -419,9 +429,10 @@ Ricevute attivo.
 | R25 | All'apertura dell'app installata con preferenza push, se il permesso di questo dispositivo è stato revocato compare un avviso con il link alla card; se l'iscrizione è cambiata e il permesso c'è, si rinnova da sola senza chiedere niente | Controllo manuale: spegnere le notifiche dalle impostazioni di sistema e riaprire; togliere l'iscrizione da DevTools e riaprire |
 | R26 | La card elenca i dispositivi con le notifiche attive, segna "Questo dispositivo", ne toglie uno a richiesta, e ha **Invia una notifica di prova** | Controllo manuale con due dispositivi |
 | R27 | **Esci** toglie l'iscrizione di questo dispositivo prima di chiudere la sessione; rientrando con preferenza push l'iscrizione si rifà da sola | Controllo manuale: uscire, far emettere una ricevuta, nessuna notifica su quel telefono; rientrare, la successiva arriva |
-| R28 | La notifica mostra nome del club, testo secondo S4 e icona del club; il tocco apre l'app su `/ricevuta/:id`, che apre il PDF (passando dall'accesso se la sessione non c'è) | Controllo manuale ad app chiusa e aperta, su iPhone e Android, con e senza "Resta collegato" |
+| R28 | La notifica mostra il titolo "Ricevuta numero N/AAAA disponibile", il testo di `ricevuta_notifica_testo` e l'icona del club; il tocco apre l'app su `/ricevuta/:id`, che apre il PDF (passando dall'accesso se la sessione non c'è) | Controllo manuale ad app chiusa e aperta, su iPhone e Android, con e senza "Resta collegato" |
 | R29 | Admin: il passo di conferma non nomina il canale; offre **Crea e invia** / **Crea** se la ricevuta si può inviare e solo **Crea** altrimenti; il campo **Invia a** compare solo quando l'invio andrà per email; con un socio con push attiva Crea e invia c'è anche con la casella email non configurata | Controllo manuale: socio con push e casella non configurata, socio con email, ricevuta libera, casella non configurata e socio senza push (solo Crea) |
 | R29-bis | Admin: una notifica non consegnata compare nel passo finale, nella colonna di stato e nella finestra Invia della riga con **Riprova** e **Invia per email** (indirizzo della scheda, modificabile; disabilitato con il motivo se la casella non è configurata); nell'invio multiplo le non consegnate restano selezionate e il riepilogo le conta | Controllo manuale: socio con preferenza push e dispositivo tolto; Riprova dopo aver riattivato le notifiche; Invia per email; invio multiplo con una notifica non consegnata |
+| R29-ter | In Impostazioni, card **Ricevute** (modulo Ricevute attivo, solo admin): il campo *Testo della notifica* accanto al *Testo dell'email*, con il conteggio dei caratteri e il titolo automatico mostrato come anteprima ("Ricevuta numero 12/2026 disponibile") | Controllo manuale: modificare il testo, salvare, mandare una ricevuta a un socio con la push e ritrovare il testo nella notifica; testo vuoto |
 | R30 | Il service worker riscritto mantiene il comportamento della 012: solo asset statici in cache, mai API né `config.json`, avviso "Aggiorna" dopo un deploy, avviso offline, `no-cache` su `sw.js` | Ripetere i controlli manuali di R7, R8, R9 e R13 della spec 012 |
 | R31 | Il manuale spiega, per il socio, come scegliere il canale e attivare le notifiche su iPhone e Android, e per l'admin che il canale lo decide il socio | Rilettura delle sezioni nella pagina Manuale, con un socio e con un admin |
 
@@ -453,6 +464,11 @@ CREATE INDEX IF NOT EXISTS idx_push_iscrizione_viewer ON push_iscrizione(id_view
 ALTER TABLE documento_invio ADD COLUMN IF NOT EXISTS canale VARCHAR(10)
   NOT NULL DEFAULT 'email' CHECK (canale IN ('email', 'push'));
 ALTER TABLE documento_invio ADD COLUMN IF NOT EXISTS dispositivi INTEGER;
+
+-- Il testo sotto il titolo della notifica, impostato dall'admin (card Ricevute).
+INSERT INTO impostazione (chiave, valore) VALUES
+  ('ricevuta_notifica_testo', 'Tocca per aprirla nell''app.')
+  ON CONFLICT (chiave) DO NOTHING;
 ```
 
 Per una push, `documento_invio.destinatario` riporta l'email dell'account
@@ -487,6 +503,9 @@ Modificate:
   accetta in più `canale?: "email"`, la scelta dell'admin dopo una notifica non
   consegnata (R16-bis).
 - `GET /api/documenti`: `ultimo_invio.canale` e `ultimo_invio.dispositivi`.
+- `GET` e `PATCH /api/impostazioni` (admin): in più `ricevuta_notifica_testo`,
+  nella whitelist di lettura e scrittura; a modulo Ricevute spento non compare
+  ed è ignorato, come i campi della 017.
 - L'anteprima (`POST /api/documenti/anteprima`) di una ricevuta di un socio
   riporta `invio: { possibile, indirizzo, email }`: se offrire Crea e invia, se
   mostrare il campo Invia a, e con che cosa precompilarlo (R19). Niente canale
@@ -514,6 +533,9 @@ Crea e invia / Crea o solo Crea; colonna di stato della 017 con le stesse icone
 (inviata o fallita), e il canale solo nel titolo al passaggio ("Inviata come
 notifica nell'app il …", "Inviata a … il …", "Notifica non consegnata il …");
 **Riprova** e **Invia per email** dove una notifica non è stata consegnata.
+
+**Impostazioni, card Ricevute** (admin, R29-ter): *Testo della notifica* sotto
+il *Testo dell'email*, con l'anteprima del titolo automatico.
 
 **Manuale** (R31): sezione socio "Ricevere le ricevute sul telefono" e nota
 nella sezione delle ricevute per l'admin.
@@ -548,7 +570,8 @@ succede alle iscrizioni se si ripristina il database o si perde la chiave),
 | Chiavi VAPID (S1) | Generate dal backend, nel database, la privata cifrata con `SECRETS_ENCRYPTION_KEY` | Luca (2026-12-08). Chiavi e iscrizioni restano insieme, nessun secret nuovo per club |
 | Libreria (S2) | `web-push` dietro `service/push/` | Luca (2026-12-08) |
 | Notifica non consegnata (S3) | La decide l'admin: Riprova o Invia per email, per quella volta | Luca (2026-12-08). Nessuna email che il socio non ha chiesto senza che l'admin lo decida |
-| Testo della notifica (S4) | "Ricevuta numero 12/2026 disponibile", senza importo | Luca (2026-12-08): la notifica si legge a telefono bloccato |
+| Testo della notifica (S4) | Titolo automatico "Ricevuta numero 12/2026 disponibile", senza importo | Luca (2026-12-08): la notifica si legge a telefono bloccato |
+| Testo sotto il titolo | Impostato dall'admin nella card Ricevute, accanto al testo dell'email | Luca (2026-12-09): i testi delle ricevute stanno nella card Ricevute; *Invio email* resta la configurazione generale della posta |
 | App sul computer (S5) | Vale come installata | Luca (2026-12-08) |
 | Preferenza salvata | Sulla scheda socio, con default email | La ricevuta è intestata alla scheda; il default lascia tutti come nella 017 |
 | Iscrizioni | Sull'account, non sulla scheda | Il dispositivo è di chi è entrato; scollegando l'account i vecchi dispositivi smettono di ricevere |
@@ -573,6 +596,9 @@ succede alle iscrizioni se si ripristina il database o si perde la chiave),
 | Chiavi VAPID negli Environment di GitHub (S1 B) | Due valori per club da generare e copiare, chiavi separate dalle iscrizioni che firmano: una chiave rigenerata spegne tutte le notifiche in silenzio. Luca ha scelto A |
 | Firma e cifratura della push scritte da noi su `node:crypto` (S2 B) | Codice crittografico da mantenere per risparmiare una dipendenza. Luca ha scelto `web-push` |
 | Importo nel testo della notifica (S4) | Visibile a telefono bloccato; Luca (2026-12-08) lo toglie |
+| Nome del club come titolo della notifica | iPhone e Android mostrano già il nome dell'app installata sopra la notifica; il titolo serve a dire quale ricevuta |
+| Segnaposto (`{numero}`, `{data}`) nel testo della notifica | Come per l'email (017): il numero sta nel titolo automatico, il testo resta uguale per tutte |
+| Icona della notifica impostabile | È l'icona del club generata dalla 012, la stessa dell'app: un'altra la renderebbe meno riconoscibile |
 | Una pagina "Il mio profilo" a sé invece di Impostazioni | Luca ha indicato Impostazioni; una pagina con una card sola sarebbe una voce di menu in più per lo stesso contenuto |
 | Chiedere il permesso di notifica all'apertura dell'app | iOS lo vieta senza un tocco, Chrome blocca in silenzio i siti che lo fanno |
 | Declarative Web Push (iOS 18.4+, macOS) senza service worker | Solo Safari: per Android il service worker serve comunque, e con il service worker funziona anche su iPhone da iOS 16.4 |

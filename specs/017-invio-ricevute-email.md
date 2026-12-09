@@ -104,7 +104,7 @@ ricevute:
 | Password | `smtp_password` | *(password per le app)* | **Solo scrittura**: mai restituita dalle API (vedi sotto) |
 | Nome del mittente | `email_mittente_nome` | `ASD Roma` | Il nome mostrato nel campo Da. Default: il nome del club |
 | Indirizzo del mittente | `email_mittente_indirizzo` | `segreteria@asdroma.it` | Default: l'utente. Le risposte arrivano qui |
-| Testo dell'email | `ricevuta_email_testo` | vedi punto 7 | Il corpo di ogni email di ricevuta |
+| Testo dell'email | `ricevuta_email_testo` | vedi punto 7 | Il corpo di ogni email di ricevuta. Si scrive nella card **Ricevute**, non in *Invio email* |
 
 **La password**. È l'unico dato sensibile, e sta nel database:
 
@@ -217,7 +217,7 @@ l'avanzamento a schermo ("3 di 12") e l'esito per riga. Nessun endpoint in più.
   numero della ricevuta e la sua data di emissione, ad esempio *Ricevuta numero
   12 del 08/12/2026*.
 - **Corpo**: il testo di `ricevuta_email_testo`, impostato dall'admin nella card
-  Invio email. La migrazione lo inizializza con un testo neutro, così
+  Ricevute di Impostazioni, sotto intestazione e piè di pagina. La migrazione lo inizializza con un testo neutro, così
   la prima email non parte vuota:
 
   > Buongiorno,
@@ -296,7 +296,7 @@ Ricevute attivo. Socio e istruttore non vedono niente di nuovo.
 | R16 | Socio e istruttore ricevono 403 su `POST /api/documenti/:id/invio` e `POST /api/impostazioni/email-prova`, e non vedono i campi della casella | `documenti-invio.test.ts` › "socio e istruttore non possono inviare"; `impostazioni-email.test.ts` › "socio e istruttore non leggono né scrivono la casella" |
 | R17 | `POST /api/impostazioni/email-prova` manda con la casella salvata un messaggio all'indirizzo indicato e risponde 200, o 502 con il messaggio del server | `impostazioni-email.test.ts` › "l'email di prova arriva all'indirizzo indicato", "email di prova: destinatario non valido 400, casella non configurata 409" e "con il server irraggiungibile risponde 502 con il messaggio" |
 | R18 | La password non compare mai in risposte, log, messaggi d'errore o registro degli invii | `impostazioni-email.test.ts` › "la password non torna in nessuna risposta"; `documenti-invio.test.ts` › "autenticazione rifiutata: l'errore registrato non contiene la password" |
-| R19 | In Impostazioni, con il modulo Ricevute attivo, la card *Invio email* ha i campi della casella, tutti della stessa altezza, la password in sola scrittura (etichetta "Password (salvata)" quando c'è, campo vuoto = invariata), il testo dell'email e **Invia un'email di prova** con l'esito a schermo; la prova è disponibile solo senza modifiche da salvare. Con il modulo spento la card non c'è | Controllo manuale in locale con Mailpit: configurazione, prova riuscita, prova con password sbagliata, modulo spento |
+| R19 | In Impostazioni, con il modulo Ricevute attivo, la card *Invio email* ha i campi della casella, tutti della stessa altezza, la password in sola scrittura (etichetta "Password (salvata)" quando c'è, campo vuoto = invariata) e **Invia un'email di prova** con l'esito a schermo; la prova è disponibile solo senza modifiche da salvare. Il **testo dell'email** sta nella card *Ricevute*, sotto intestazione e piè di pagina, e si salva con loro. Con il modulo spento non ci sono né la card né il campo | Controllo manuale in locale con Mailpit: configurazione, prova riuscita, prova con password sbagliata, testo dell'email salvato dalla card Ricevute e assente da Invio email, modulo spento |
 | R20 | Dopo l'anteprima il bottone di conferma ha il menu **Crea e invia** (predefinita) / **Crea**; con Crea e invia compare **Invia a**, precompilato con l'email del socio e modificabile, vuoto e obbligatorio per una libera o un socio senza email | Controllo manuale: socio con email, con indirizzo modificato, socio senza email, ricevuta libera, scelta Crea |
 | R21 | Con la casella non configurata Crea e invia è visibile ma disabilitata con il motivo, e il bottone parte su Crea | Controllo manuale con `smtp_host` vuoto |
 | R22 | Dopo la conferma il PDF **non** si scarica da solo: la finestra mostra numero, importo, esito dell'invio e chiede se scaricare il PDF, con Scarica il PDF e Chiudi; Scarica non fa una nuova richiesta | Controllo manuale su desktop e su iPhone, con Crea e con Crea e invia: nessun download automatico, download al tocco, nome del file come dalle tabelle |
@@ -410,7 +410,8 @@ libera:
   scorre come le altre in `TableScroll`.
 
 **Impostazioni**: card *Invio email*, solo con il modulo Ricevute
-attivo (R19), con una nota su Gmail e la password per le app.
+attivo (R19), con una nota su Gmail e la password per le app; il testo
+dell'email nella card *Ricevute*.
 
 **Manuale** (`frontend/src/manuale/sezioni.tsx`): la sezione delle ricevute
 spiega la configurazione della casella, Crea e invia, il reinvio, l'invio
@@ -440,6 +441,7 @@ Le scelte S1–S10 di Luca (2026-12-08) e quelle prese scrivendo la spec.
 | Chiave di cifratura mancante | Il deploy non si ferma, la card lo dice | Un club che non usa l'invio non deve configurare niente per continuare a fare deploy |
 | Casella non configurata | 409 sulle rotte di invio, non 404 | Il 404 resta il segnale "modulo spento" (AGENTS.md); qui il modulo c'è e manca un passo dell'admin, che il messaggio dice |
 | Nome della card | *Invio email*, non "Email delle ricevute" | Luca, 8/12, durante il test |
+| Testo dell'email | Nella card *Ricevute*; *Invio email* è solo la configurazione generale della casella | Luca, 9/12, durante il test: la casella potrà servire anche ad altre email, il testo è delle ricevute |
 | Rispondi a | Tolto: le risposte vanno all'indirizzo del mittente | Luca, 8/12, durante il test: un campo in meno da capire |
 | Dipendenza isolata | Solo `service/email/` importa Nodemailer | Cambiare trasporto o fornitore tocca un file |
 
@@ -453,6 +455,7 @@ Le scelte S1–S10 di Luca (2026-12-08) e quelle prese scrivendo la spec.
 | Password della casella in chiaro nel database, solo in scrittura dalle API | Proposta come S10-A; Luca (2026-12-08) la vuole cifrata, con la chiave in un Secret dell'Environment |
 | Campo *Rispondi a* (`email_rispondi_a`) separato dal mittente | Implementato e tolto durante il test; Luca (2026-12-08): si usa l'indirizzo del mittente |
 | Testo di aiuto dentro il campo password ("Impostata: lascia vuoto per non cambiarla") e dentro l'indirizzo del mittente ("Se vuoto, l'utente") | Implementati e tolti durante il test; Luca (2026-12-08): niente aiuto nella password, e nel mittente un esempio di indirizzo come in Utente |
+| Testo dell'email nella card *Invio email*, insieme alla casella | Implementato e spostato durante il test; Luca (2026-12-09): la card della casella deve restare generale |
 | Testo dell'email fisso nel codice | Luca (2026-12-08): il corpo lo imposta l'admin |
 | SDK HTTP di un servizio transazionale come strada predefinita | Un account e la verifica del dominio per ogni club, costi e un fornitore nel codice. Resta raggiungibile via SMTP senza cambiare codice |
 | Client SMTP scritto a mano su `node:tls` | MIME, allegati, STARTTLS e autenticazione sono codice di protocollo da mantenere per risparmiare una dipendenza matura e senza dipendenze proprie |

@@ -1,6 +1,8 @@
 /**
- * Card "Invio email" di Impostazioni (spec 017, S2 e S9): la casella
- * da cui partono le ricevute, il testo dell'email e l'email di prova.
+ * Card "Invio email" di Impostazioni (spec 017, S2 e S9): la casella da cui
+ * Clubby manda le email e l'email di prova. Solo la configurazione generale:
+ * il testo dell'email delle ricevute sta nella card Ricevute, perché la stessa
+ * casella potrà servire ad altre email.
  *
  * La password non torna mai dal backend: il campo resta vuoto, ed è
  * l'etichetta a dire se ce n'è una salvata. Si invia solo se l'admin la riscrive, quindi
@@ -32,7 +34,6 @@ interface Form {
   smtp_utente: string;
   email_mittente_nome: string;
   email_mittente_indirizzo: string;
-  ricevuta_email_testo: string;
 }
 
 function formDa(imp: ImpostazioniEmail): Form {
@@ -43,7 +44,6 @@ function formDa(imp: ImpostazioniEmail): Form {
     smtp_utente: imp.smtp_utente,
     email_mittente_nome: imp.email_mittente_nome,
     email_mittente_indirizzo: imp.email_mittente_indirizzo,
-    ricevuta_email_testo: imp.ricevuta_email_testo,
   };
 }
 
@@ -103,7 +103,6 @@ export default function CardEmailRicevute({ api }: { api: Api }) {
         smtp_utente: form.smtp_utente.trim(),
         email_mittente_nome: form.email_mittente_nome.trim(),
         email_mittente_indirizzo: form.email_mittente_indirizzo.trim(),
-        ricevuta_email_testo: form.ricevuta_email_testo,
         ...(password ? { smtp_password: password } : {}),
       }));
       setSuccesso('Casella delle ricevute salvata');
@@ -145,8 +144,8 @@ export default function CardEmailRicevute({ api }: { api: Api }) {
       {successo && <Avviso tipo='successo' messaggio={successo} onChiudi={() => setSuccesso('')} />}
 
       <p style={styles.hint}>
-        La casella da cui Clubby manda le ricevute con <strong>Crea e invia</strong> e da{' '}
-        <strong>Ricevute emesse</strong>. Usa quella del club: con Gmail serve la verifica in due passaggi e
+        La casella da cui Clubby manda le email, per ora le ricevute (<strong>Crea e invia</strong> e{' '}
+        <strong>Ricevute emesse</strong>; il testo si scrive nella card <strong>Ricevute</strong>). Usa quella del club: con Gmail serve la verifica in due passaggi e
         una <strong>password per le app</strong>, non la password normale. Il mittente deve essere la casella
         stessa, o le email finiscono nello spam: se lasci vuoto il suo indirizzo, vale l'utente. Le risposte
         arrivano lì.
@@ -203,19 +202,6 @@ export default function CardEmailRicevute({ api }: { api: Api }) {
         </label>
       </div>
 
-      <label style={{ ...styles.campo, marginTop: 12 }}>
-        Testo dell'email
-        <textarea
-          style={{ ...ui.textarea, minHeight: 110, resize: 'vertical', fontFamily: 'inherit' }}
-          value={form.ricevuta_email_testo}
-          onChange={e => campo('ricevuta_email_testo')(e.target.value)}
-          maxLength={2000}
-        />
-        <span style={styles.nota}>
-          L'oggetto è automatico, per esempio "Ricevuta numero 12 del 08/12/2026", e il PDF è allegato.
-        </span>
-      </label>
-
       <div style={styles.azioni}>
         <BottoneIcona
           icona={Check}
@@ -270,7 +256,6 @@ const styles: Record<string, CSSProperties> = {
   // resta allineato agli altri della riga.
   campoPassword: { display: 'flex', flexDirection: 'column', gap: 2, fontSize: 13, color: '#555', fontWeight: 500 },
   password: { height: 40, padding: '8px 12px', fontSize: 14, marginTop: 2 },
-  nota: { fontSize: 12, color: '#6b7280', fontWeight: 400 },
   azioni: { marginTop: 12 },
   sottotitolo: { margin: '20px 0 8px', fontSize: 14 },
   riga: { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' },

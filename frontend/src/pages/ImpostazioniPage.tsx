@@ -56,6 +56,9 @@ export default function ImpostazioniPage() {
   const [percentualeRicarica, setPercentualeRicarica] = useState('');
   const [intestazione, setIntestazione] = useState('');
   const [piePagina, setPiePagina] = useState('');
+  // Il corpo delle email delle ricevute (spec 017): sta qui e non nella card
+  // Invio email, che è la configurazione generale della casella.
+  const [testoEmail, setTestoEmail] = useState('');
   const [tagli, setTagli] = useState<TaglioRicarica[]>([]);
   const [nuovoTaglio, setNuovoTaglio] = useState({ importo: '', valore: '' });
   const [istruttori, setIstruttori]       = useState<Istruttore[]>([]);
@@ -108,6 +111,7 @@ export default function ImpostazioniPage() {
       setPercentualeRicarica(String(Number(imp.percentuale_ricarica)));
       setIntestazione(imp.ricevuta_intestazione ?? '');
       setPiePagina(imp.ricevuta_pie_pagina ?? '');
+      setTestoEmail(imp.ricevuta_email_testo ?? '');
       setTagli(tg);
       setSoci(s);
       setAttivita(at);
@@ -304,9 +308,13 @@ export default function ImpostazioniPage() {
       const imp = await api.aggiornaImpostazioni({
         ricevuta_intestazione: intestazione,
         ricevuta_pie_pagina: piePagina,
+        // La card esiste solo col modulo Ricevute, l'unico in cui il backend
+        // legge e scrive il testo dell'email.
+        ricevuta_email_testo: testoEmail,
       });
       setIntestazione(imp.ricevuta_intestazione ?? '');
       setPiePagina(imp.ricevuta_pie_pagina ?? '');
+      setTestoEmail(imp.ricevuta_email_testo ?? '');
       setSuccessMsg('Testi delle ricevute aggiornati');
     } catch (e) { setError(messaggioErrore(e)); }
   };
@@ -616,7 +624,7 @@ export default function ImpostazioniPage() {
         attenzione={!intestazione.trim()}
       >
         <p style={styles.hint}>
-          Testi stampati sulle ricevute in PDF. Il <strong>logo</strong> non si configura qui: è quello
+          Testi stampati sulle ricevute in PDF e testo dell'email con cui si inviano. Il <strong>logo</strong> non si configura qui: è quello
           del club, lo stesso mostrato in testa a ogni pagina, e arriva dall'installazione.
         </p>
         <div style={{ ...styles.row, flexDirection: 'column', alignItems: 'stretch' }}>
@@ -643,6 +651,20 @@ export default function ImpostazioniPage() {
             />
           </div>
           <div>
+            <label style={styles.label} htmlFor='ricevuta-email-testo'>Testo dell'email</label>
+            <textarea
+              id='ricevuta-email-testo'
+              style={{ ...styles.input, minHeight: 110, resize: 'vertical', fontFamily: 'inherit' }}
+              value={testoEmail}
+              onChange={e => setTestoEmail(e.target.value)}
+              maxLength={2000}
+            />
+            <span style={styles.nota}>
+              L'oggetto è automatico, per esempio "Ricevuta numero 12 del 08/12/2026", e il PDF è allegato.
+              La casella da cui parte si configura in <strong>Invio email</strong>.
+            </span>
+          </div>
+          <div>
             <BottoneIcona
               icona={Check}
               variante='primario'
@@ -652,7 +674,7 @@ export default function ImpostazioniPage() {
           </div>
         </div>
         <p style={styles.hint}>
-          Valgono dalla prossima ricevuta emessa: quelle già prodotte conservano il testo che avevano,
+          I testi del PDF valgono dalla prossima ricevuta emessa: quelle già prodotte conservano il testo che avevano,
           perché il documento consegnato al socio non deve cambiare col tempo.
         </p>
       </CardCollassabile>
@@ -1010,6 +1032,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   passwordNota: { fontSize: 13, color: '#444', margin: '0 0 12px' },
   hint: { color: '#666', fontSize: 13, margin: '0 0 16px', lineHeight: 1.5 },
+  nota: { display: 'block', fontSize: 12, color: '#6b7280', marginTop: 4 },
   row: { display: 'flex', gap: 16, alignItems: 'flex-start', flexWrap: 'wrap' },
   btn: { background: theme.primary, color: theme.primaryText, border: 'none', borderRadius: 8, padding: '8px 20px', minHeight: 40, cursor: 'pointer', fontWeight: 600, whiteSpace: 'nowrap' },
   // Quadrato: + e X occupano lo stesso spazio, così la riga non si sposta

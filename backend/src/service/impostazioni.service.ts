@@ -97,7 +97,8 @@ export async function aggiornaImpostazioni(input: Partial<Impostazioni>): Promis
 // La casella di posta delle ricevute (spec 017)
 // =====================================================================
 //
-// La configura l'admin dalla card "Invio email" (S2). Le chiavi
+// La configura l'admin dalla card "Invio email" (S2); il testo dell'email
+// delle ricevute dalla card "Ricevute", con la stessa PATCH. Le chiavi
 // stanno nella stessa tabella degli altri testi delle ricevute; la password è
 // l'unica sensibile, e per questo:
 //   - si scrive cifrata (service/email/cifratura.ts), mai in chiaro;

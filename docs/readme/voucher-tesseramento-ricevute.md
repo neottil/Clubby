@@ -116,7 +116,9 @@ così il socio ritrova la ricevuta nella propria area.
 Con il modulo Ricevute acceso, l'admin può mandare le ricevute per email (spec 017). La casella da cui
 partono si configura in **Impostazioni**, card *Invio email*: server SMTP, sicurezza
 (STARTTLS o SSL/TLS), porta, utente, password, nome e indirizzo del mittente (a cui
-arrivano anche le risposte) e il testo dell'email. Un'**email di prova** verifica la casella salvata. L'oggetto è
+arrivano anche le risposte). Il testo dell'email sta invece nella card **Ricevute**, accanto a
+intestazione e piè di pagina: *Invio email* è la configurazione generale della casella, che potrà servire
+anche ad altre email. Un'**email di prova** verifica la casella salvata. L'oggetto è
 automatico, `Ricevuta numero <numero> del <gg/mm/aaaa>`, e il PDF conservato viaggia in allegato.
 
 - **Crea e invia** (proposto) o **Crea**: il bottone di conferma dell'anteprima ha un menu con le due

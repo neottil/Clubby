@@ -2920,7 +2920,7 @@ components:
         ricevuta_email_testo:
           type: string
           maxLength: 2000
-          description: Corpo dell'email delle ricevute; l'oggetto è automatico.
+          description: Corpo dell'email delle ricevute (in Impostazioni, card Ricevute); l'oggetto è automatico. Solo a modulo ricevute acceso.
         smtp_password_impostata:
           type: boolean
           readOnly: true

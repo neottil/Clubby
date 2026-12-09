@@ -550,15 +550,16 @@ export const SEZIONI: Sezione[] = [
           )}
           {c.moduli.ricevute && (
             <li>
-              <strong>Ricevute</strong>: intestazione e piè di pagina dei PDF. Valgono dalla ricevuta
-              successiva; quelle già emesse restano come sono.
+              <strong>Ricevute</strong>: intestazione e piè di pagina dei PDF, che valgono dalla ricevuta
+              successiva (quelle già emesse restano come sono), e il <strong>Testo dell'email</strong> con cui
+              le ricevute si inviano. L'oggetto è automatico e il PDF è allegato.
             </li>
           )}
           {c.moduli.ricevute && (
             <li>
-              <strong>Invio email</strong>: la casella da cui partono le ricevute. Scrivi server SMTP,{' '}
+              <strong>Invio email</strong>: la casella da cui Clubby manda le email, per ora le ricevute. Scrivi server SMTP,{' '}
               <strong>Sicurezza</strong> (di solito STARTTLS con porta 587), utente e password, il nome e
-              l'indirizzo del mittente (vuoto, vale l'utente), a cui arrivano anche le risposte, e il testo dell'email. Con Gmail
+              l'indirizzo del mittente (vuoto, vale l'utente), a cui arrivano anche le risposte. Con Gmail
               serve la verifica in due passaggi e una <strong>password per le app</strong>, non quella normale.
               La password non si rilegge: il campo resta vuoto, l'etichetta dice <strong>Password (salvata)</strong> e
               lasciarlo vuoto la conserva. Dopo{' '}
