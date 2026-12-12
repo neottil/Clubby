@@ -96,6 +96,10 @@ RECHARGE_MODE=free
 SECRETS_ENCRYPTION_KEY=$SECRETS_ENCRYPTION_KEY
 EMAIL_CONSENTI_SENZA_TLS=true
 
+# Notifiche push delle ricevute (spec 019): titolo e firma delle notifiche.
+TENANT_NAME=$TENANT_NAME
+APP_DOMAIN=localhost
+
 PORT=3000
 EOF
   echo "  backend/.env scritto."

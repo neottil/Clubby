@@ -29,7 +29,11 @@ docs {
   documento creato, nessun numero consumato.
 
   Risposta:
-    { pdf_base64, numero_provvisorio, anno, importo, importo_lettere, nome_file }
+    { pdf_base64, numero_provvisorio, anno, importo, importo_lettere, nome_file,
+      invio: { possibile, indirizzo, email } }
+  invio (spec 019): se offrire "Crea e invia" (possibile) e se chiedere
+  l'indirizzo (indirizzo: l'invio andrà per email), con l'email della scheda.
+  Niente canale: all'admin non serve sapere come il socio riceve le ricevute.
 
   numero_provvisorio è quello che il documento avrebbe se confermato adesso,
   ma non è riservato: fra l'anteprima e la conferma un altro admin può

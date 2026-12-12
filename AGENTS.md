@@ -269,12 +269,17 @@ Backend (`/api`, tutte autenticate con `Authorization: Bearer <jwt>`, tranne `/a
 | `/api/tesseramenti/:socioId` | GET | Storico dei rinnovi, con numero di tessera e stato: admin **o il socio stesso** *(modulo tesseramento)* |
 | `/api/tesseramenti/rinnovi/:id` | PATCH | Corregge il numero di tessera del tesseramento in corso (admin) *(modulo tesseramento)* |
 | `/api/documenti/voci` | GET | Voci ancora da documentare *(modulo ricevute)* |
-| `/api/documenti/anteprima` | POST | Anteprima della ricevuta, di un socio o libera, senza scrivere *(modulo ricevute)* |
+| `/api/documenti/anteprima` | POST | Anteprima della ricevuta, di un socio o libera, senza scrivere; `invio: { possibile, indirizzo, email }` dice se offrire Crea e invia e se chiedere l'indirizzo, senza il canale *(modulo ricevute)* |
 | `/api/documenti` | GET/POST | Ricevute emesse / emissione, di un socio (`socio_id` + `voci`) o libera (`intestatario` + `righe`) *(modulo ricevute)* |
 | `/api/documenti/:id` | GET | Scarica il PDF: admin o socio intestatario; le libere solo admin *(modulo ricevute)* |
-| `/api/documenti/:id/invio` | POST | Invia (o reinvia) la ricevuta per email; corpo facoltativo `{ destinatario }` *(modulo ricevute)* |
+| `/api/documenti/:id/invio` | POST | Invia (o reinvia) la ricevuta col canale scelto dal socio: notifica ai suoi dispositivi o email; corpo facoltativo `{ destinatario, canale: "email" }` (`canale` = per email questa volta, dopo una notifica non consegnata) *(modulo ricevute)* |
 | `/api/impostazioni` | GET/PATCH | Quota di tesseramento, percentuale di ricarica, testi delle ricevute, casella email delle ricevute (admin; la password si scrive e non si legge) |
 | `/api/impostazioni/email-prova` | POST | Email di prova dalla casella salvata, `{ destinatario }` *(modulo ricevute)* |
+| `/api/push/chiave` | GET | Chiave pubblica VAPID del club, generata al primo uso; 409 senza `SECRETS_ENCRYPTION_KEY` (ogni ruolo) *(modulo ricevute)* |
+| `/api/push/iscrizioni` | POST/DELETE | Iscrive questo dispositivo alle notifiche `{ endpoint, keys, descrizione }` / lo toglie `{ endpoint }` (ogni ruolo, sul proprio account) *(modulo ricevute)* |
+| `/api/push/iscrizioni/:id` | DELETE | Toglie un proprio dispositivo; 404 se è di un altro account *(modulo ricevute)* |
+| `/api/push/prova` | POST | Notifica di prova a un proprio dispositivo `{ endpoint }` → `{ esito, codice }`, 502 se il servizio push rifiuta *(modulo ricevute)* |
+| `/api/preferenze` | GET/PATCH | Come ricevere le ricevute, `invio_ricevute: "email" \| "push"`, con email della scheda e dispositivi; 409 senza scheda collegata o per push senza dispositivi *(modulo ricevute)* |
 | `/api/anni` | GET | Anni dal primo con dati a quello in corso, con lo stato di chiusura (ogni ruolo) |
 | `/api/anni/:anno/verifica-chiusura` | GET | Ciò che impedisce di chiudere l'anno (admin) |
 | `/api/anni/:anno/chiusura` | POST | Chiude un anno passato, definitivamente; poi le scritture datate in quell'anno rispondono 409 (admin) |
@@ -331,7 +336,7 @@ Attivi **solo** con il valore esatto `true`, per ambiente:
 | Variabile | Effetto |
 |---|---|
 | `ENABLE_MODULE_TESSERAMENTO` | Pagina Tesseramenti e route `/api/tesseramenti` |
-| `ENABLE_MODULE_RICEVUTE` | Pagina Ricevute, route `/api/documenti`, card *Invio email* e `/api/impostazioni/email-prova` |
+| `ENABLE_MODULE_RICEVUTE` | Pagina Ricevute, route `/api/documenti`, card *Invio email* e `/api/impostazioni/email-prova`; notifiche push e preferenze del socio (`/api/push/*`, `/api/preferenze`, card *Le tue ricevute*, rotta `/ricevuta/:id`) |
 | `RECHARGE_MODE` | `free` (predefinito), `percentage`, `map` |
 
 Una route di un modulo spento risponde **404, non 403**: un 403 direbbe a chi

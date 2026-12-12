@@ -20,6 +20,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { authApi, AuthError, type Sessione, type DatiRegistrazione } from './authApi';
 import { setUnauthorizedHandler, setTokenRefresher } from '../api/client';
+import { config } from '../config';
 
 interface TokenSet {
   accessToken: string;
@@ -420,6 +421,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const logout = useCallback(() => {
     const refresh = tokenSet?.refreshToken;
+    const accesso = tokenSet?.accessToken;
+    // Prima di chiudere la sessione, questo dispositivo smette di ricevere le
+    // notifiche delle ricevute (spec 019, R27): su un telefono condiviso non
+    // devono arrivare a chi entra dopo. Senza attendere: Esci non aspetta la
+    // rete, e la richiesta parte col token ancora valido.
+    if (accesso && config.moduli.ricevute) {
+      void Promise.all([import('../api/client'), import('../utils/notifiche')])
+        .then(([{ createApiClient }, { togliQuestoDispositivo }]) => togliQuestoDispositivo(createApiClient(accesso)));
+    }
     pulisci();
     setSessionExpired(false);
     // Revoca il refresh token lato server senza attendere l'esito: la

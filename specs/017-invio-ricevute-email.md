@@ -414,8 +414,13 @@ attivo (R19), con una nota su Gmail e la password per le app; il testo
 dell'email nella card *Ricevute*.
 
 **Manuale** (`frontend/src/manuale/sezioni.tsx`): la sezione delle ricevute
-spiega la configurazione della casella, Crea e invia, il reinvio, l'invio
-multiplo e il download a richiesta, con le icone accanto ai nomi dei bottoni.
+spiega il download a richiesta e rimanda a due sezioni nuove, solo per l'admin
+con il modulo Ricevute: **Email e notifiche per le ricevute**
+(`admin-email-ricevute`: Crea e invia, stato, reinvio, invio multiplo, testo
+dell'email) e **Invio email** (`admin-invio-email`: la card della casella, con
+l'esempio passo passo di Gmail e il link alla pagina delle password per le
+app). Icone accanto ai nomi dei bottoni. Le notifiche push si aggiungeranno
+alla prima con la spec 019.
 
 ## Decisioni
 

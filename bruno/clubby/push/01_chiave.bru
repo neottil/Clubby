@@ -1,0 +1,25 @@
+meta {
+  name: Chiave pubblica VAPID
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{base_url}}/api/push/chiave
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token_viewer}}
+}
+
+docs {
+  La chiave con cui il browser iscrive il dispositivo
+  (applicationServerKey). La coppia la genera il backend al primo uso e la
+  salva nel database, la privata cifrata con SECRETS_ENCRYPTION_KEY.
+
+  Risposta 200: { chiave } (base64url, 65 byte)
+  409 "Notifiche non disponibili" senza SECRETS_ENCRYPTION_KEY o con una
+  chiave diversa da quella usata per cifrarla.
+}

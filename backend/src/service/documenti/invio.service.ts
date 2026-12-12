@@ -1,5 +1,12 @@
 /**
- * Invio delle ricevute per email (spec 017).
+ * Invio delle ricevute per email (spec 017) o come notifica push (spec 019).
+ *
+ * Il CANALE lo decide la scelta del socio, non l'admin (spec 019): una
+ * ricevuta di un socio che ha scelto la notifica nell'app, e ha un account
+ * collegato, va ai dispositivi di quell'account; tutto il resto (ricevute
+ * libere, soci senza account o con la preferenza email) va per email come
+ * nella 017. L'admin sceglie l'email solo dopo una notifica non consegnata,
+ * e solo per quella volta (`canale: "email"`, S3).
  *
  * Due strade, una sola composizione del messaggio:
  *
@@ -23,15 +30,51 @@
 import { query } from '../../db/client.js';
 import { BadRequestError, ConflictError, HttpError } from '../../middleware/auth.js';
 import { getSocioById } from '../soci.service.js';
-import { leggiCasella } from '../impostazioni.service.js';
+import { leggiCasella, leggiImpostazioniEmail } from '../impostazioni.service.js';
+import { contaDispositivi } from '../push/iscrizioni.service.js';
+import { contenutoRicevuta, notificaATutti, type EsitoNotifica } from '../push/notifiche.service.js';
 import { inviaEmail, indirizzoValido, InvioFallitoError, MAX_ERRORE } from '../email/invio.js';
 import { getDocumentoConPdf, nomeFile, type Documento } from './documenti.service.js';
 
+export type Canale = 'email' | 'push';
+
 export interface EsitoInvio {
+  canale: Canale;
   esito: 'inviato' | 'errore';
+  /** L'indirizzo email, o 'app' per una notifica. */
   destinatario: string;
   inviato_il: string;
   errore: string | null;
+  /** Per una notifica: a quanti dispositivi il servizio push l'ha accettata. */
+  dispositivi: number | null;
+}
+
+/** Il destinatario registrato per una notifica: va all'app, non a un indirizzo. */
+export const DESTINATARIO_APP = 'app';
+
+/**
+ * Dove andrebbe una ricevuta inviata adesso senza indicare il canale (spec 019):
+ * ai dispositivi dell'account del socio se ha scelto la notifica e ha un
+ * account collegato, altrimenti per email. Nessun dispositivo iscritto NON
+ * fa ripiegare sull'email: la notifica fallisce e l'admin decide (S3).
+ */
+export type Piano =
+  | { canale: 'push'; idViewer: string }
+  | { canale: 'email'; a: string };
+
+async function canaleDelSocio(socioId: string | null): Promise<{ canale: 'push'; idViewer: string } | { canale: 'email' }> {
+  if (!socioId) return { canale: 'email' };
+  const socio = await getSocioById(socioId);
+  return socio.invio_ricevute === 'push' && socio.id_viewer
+    ? { canale: 'push', idViewer: socio.id_viewer }
+    : { canale: 'email' };
+}
+
+/** `canale` del corpo: assente, o "email" per la scelta dell'admin dopo una notifica non consegnata. */
+function canaleRichiesto(valore: unknown): 'email' | undefined {
+  if (valore === undefined || valore === null) return undefined;
+  if (valore === 'email') return 'email';
+  throw new BadRequestError('canale può valere solo "email"');
 }
 
 /** L'oggetto voluto da Luca (S8): "Ricevuta numero 12 del 08/12/2026". */
@@ -94,38 +137,81 @@ async function destinatario(documento: Documento, scritto: unknown): Promise<str
 }
 
 /**
- * Il destinatario di "Crea e invia", calcolato PRIMA di emettere: una ricevuta
- * non si annulla, e senza un indirizzo è meglio fermarsi e chiederlo che
- * emettere e poi non sapere a chi mandarla (spec 017, R13).
+ * Dove va la ricevuta di "Crea e invia", calcolato PRIMA di emettere: una
+ * ricevuta non si annulla, e senza un indirizzo è meglio fermarsi e chiederlo
+ * che emettere e poi non sapere a chi mandarla (spec 017, R13). Col canale
+ * push l'indirizzo non serve e quello scritto si ignora (spec 019, R14).
  */
-export async function destinatarioPerEmissione(
+export async function pianoPerEmissione(
   socioId: string | null,
   scritto: unknown
-): Promise<string> {
+): Promise<Piano> {
+  const c = await canaleDelSocio(socioId);
+  if (c.canale === 'push') return c;
   const esplicito = indirizzoScritto(scritto);
-  if (esplicito) return esplicito;
+  if (esplicito) return { canale: 'email', a: esplicito };
   if (socioId) {
     const email = await emailSocio(socioId);
-    if (email && indirizzoValido(email)) return email;
+    if (email && indirizzoValido(email)) return { canale: 'email', a: email };
     throw new BadRequestError(SENZA_INDIRIZZO_SOCIO);
   }
   throw new BadRequestError(SENZA_INDIRIZZO_LIBERA);
 }
+
+/**
+ * Per il passo di conferma (spec 019, R19): se la ricevuta di questo socio si
+ * può inviare (notifica con almeno un dispositivo, o casella configurata) e
+ * se serve il campo indirizzo (l'invio andrà per email). Senza il canale: al
+ * frontend basta sapere cosa mostrare, all'admin non serve sapere come.
+ */
+export async function invioPossibile(socioId: string | null): Promise<{ possibile: boolean; indirizzo: boolean; email: string | null }> {
+  const c = await canaleDelSocio(socioId);
+  const email = socioId ? await emailSocio(socioId) : null;
+  const casella = (await leggiImpostazioniEmail()).email_configurata;
+  if (c.canale === 'push') {
+    return { possibile: (await contaDispositivi(c.idViewer)) > 0 || casella, indirizzo: false, email };
+  }
+  return { possibile: casella, indirizzo: true, email };
+}
+
 
 async function registra(
   documentoId: string,
   a: string,
   esito: 'inviato' | 'errore',
   errore: string | null,
-  inviatoDa: string
+  inviatoDa: string,
+  canale: Canale = 'email',
+  dispositivi: number | null = null
 ): Promise<EsitoInvio> {
   const r = await query(
-    `INSERT INTO documento_invio (documento_id, destinatario, esito, errore, inviato_da)
-     VALUES (:documentoId, :a, :esito, :errore, :inviatoDa)
+    `INSERT INTO documento_invio (documento_id, destinatario, esito, errore, inviato_da, canale, dispositivi)
+     VALUES (:documentoId, :a, :esito, :errore, :inviatoDa, :canale, :dispositivi)
      RETURNING created_at`,
-    { documentoId, a, esito, errore: errore?.slice(0, MAX_ERRORE) ?? null, inviatoDa }
+    { documentoId, a, esito, errore: errore?.slice(0, MAX_ERRORE) ?? null, inviatoDa, canale, dispositivi }
   );
-  return { esito, destinatario: a, inviato_il: r.rows[0].created_at as string, errore };
+  return { canale, esito, destinatario: a, inviato_il: r.rows[0].created_at as string, errore, dispositivi };
+}
+
+/** Perché una notifica non è stata consegnata, per l'admin. */
+function motivoNotifica(e: EsitoNotifica): string {
+  if (e.errori.length > 0) return `Notifica non consegnata: ${e.errori[0]}`;
+  if (e.scaduti > 0) {
+    return 'Notifica non consegnata: i dispositivi del socio non ricevono più le notifiche (app rimossa o notifiche disattivate)';
+  }
+  return 'Notifica non consegnata: il socio non ha dispositivi con le notifiche attive';
+}
+
+/**
+ * Manda la notifica di una ricevuta e registra il tentativo. Riuscita se
+ * almeno un dispositivo l'ha accettata. Non lancia per un rifiuto dei servizi
+ * push: lo restituisce come esito; lancia solo un 409 (chiavi non disponibili).
+ */
+async function notifica(documento: Documento, idViewer: string, inviatoDa: string): Promise<EsitoInvio> {
+  const e = await notificaATutti(idViewer, contenutoRicevuta(documento));
+  return e.accettati > 0
+    ? registra(documento.id, DESTINATARIO_APP, 'inviato', null, inviatoDa, 'push', e.accettati)
+    : registra(documento.id, DESTINATARIO_APP, 'errore', motivoNotifica(e), inviatoDa, 'push', 0);
 }
 
 async function spedisci(documento: Documento, pdf: Buffer, a: string): Promise<void> {
@@ -146,9 +232,22 @@ async function spedisci(documento: Documento, pdf: Buffer, a: string): Promise<v
 export async function inviaRicevuta(
   documentoId: string,
   scritto: unknown,
-  inviatoDa: string
+  inviatoDa: string,
+  canale?: unknown
 ): Promise<EsitoInvio> {
+  const richiesto = canaleRichiesto(canale);
   const { documento, pdf } = await getDocumentoConPdf(documentoId);
+
+  // La notifica, se è il canale del socio e l'admin non ha chiesto l'email.
+  if (!richiesto) {
+    const c = await canaleDelSocio(documento.socio_id);
+    if (c.canale === 'push') {
+      const esito = await notifica(documento, c.idViewer, inviatoDa);
+      if (esito.esito === 'errore') throw new HttpError(502, esito.errore ?? 'Notifica non consegnata');
+      return esito;
+    }
+  }
+
   const a = await destinatario(documento, scritto);
   try {
     await spedisci(documento, pdf, a);
@@ -171,9 +270,19 @@ export async function inviaRicevuta(
 export async function inviaDopoEmissione(
   documento: Documento,
   pdf: Buffer,
-  a: string,
+  piano: Piano,
   inviatoDa: string
 ): Promise<EsitoInvio> {
+  if (piano.canale === 'push') {
+    try {
+      return await notifica(documento, piano.idViewer, inviatoDa);
+    } catch (e) {
+      const motivo = e instanceof ConflictError ? e.message : 'Errore imprevisto durante la notifica';
+      if (!(e instanceof ConflictError)) console.error('[notifica ricevuta] errore imprevisto:', e);
+      return registra(documento.id, DESTINATARIO_APP, 'errore', motivo, inviatoDa, 'push', 0);
+    }
+  }
+  const a = piano.a;
   try {
     await spedisci(documento, pdf, a);
   } catch (e) {

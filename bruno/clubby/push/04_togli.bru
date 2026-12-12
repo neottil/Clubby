@@ -1,0 +1,20 @@
+meta {
+  name: Togli un dispositivo
+  type: http
+  seq: 4
+}
+
+delete {
+  url: {{base_url}}/api/push/iscrizioni/{{dispositivo_id}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token_viewer}}
+}
+
+docs {
+  Toglie un dispositivo del proprio account dall'elenco della card "Le tue
+  ricevute". 204; 404 se l'id è di un altro account (anche per un admin).
+}

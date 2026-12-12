@@ -1,6 +1,5 @@
 import type { CSSProperties } from 'react';
 import BottoneConMenu from './BottoneConMenu';
-import { MOTIVO_EMAIL_NON_CONFIGURATA } from '../hooks/useEmailRicevute';
 import type { SceltaInvio } from '../hooks/useSceltaInvio';
 import { ui } from '../styles/ui';
 
@@ -8,13 +7,17 @@ import { ui } from '../styles/ui';
  * I due pezzi di "Crea e invia" / "Crea" nel passo di conferma (spec 017, S3):
  * il campo dell'indirizzo e il bottone con menu. Lo stato sta in
  * hooks/useSceltaInvio.ts.
+ *
+ * Con la spec 019 il passo non nomina il canale: il campo compare solo se
+ * l'invio andrà per email, e se la ricevuta non si può inviare in nessun modo
+ * resta solo Crea (prima c'era Crea e invia spento, 017 R21).
  */
 
 type Scelta = SceltaInvio;
 
-/** Il campo "Invia a", solo con Crea e invia scelto. */
+/** Il campo "Invia a", solo con Crea e invia scelto e l'invio per email. */
 export function CampoInvia({ scelta }: { scelta: Scelta }) {
-  if (!scelta.invia) return null;
+  if (!scelta.serveIndirizzo) return null;
   return (
     <label style={styles.campo}>
       Invia a
@@ -40,15 +43,22 @@ export function BottoneEmetti({ scelta, onConferma, inCorso }: {
   onConferma: () => void;
   inCorso: boolean;
 }) {
+  if (!scelta.possibile) {
+    return (
+      <button
+        type='button'
+        style={{ ...ui.btn, ...(inCorso ? ui.btnDisabilitato : {}) }}
+        onClick={onConferma}
+        disabled={inCorso}
+      >
+        {inCorso ? 'Emissione...' : 'Crea'}
+      </button>
+    );
+  }
   return (
     <BottoneConMenu
       opzioni={[
-        {
-          valore: 'invia' as const,
-          etichetta: 'Crea e invia',
-          disabilitata: !scelta.configurata,
-          motivo: scelta.configurata === false ? MOTIVO_EMAIL_NON_CONFIGURATA : undefined,
-        },
+        { valore: 'invia' as const, etichetta: 'Crea e invia' },
         { valore: 'crea' as const, etichetta: 'Crea' },
       ]}
       valore={scelta.modo}

@@ -1,6 +1,12 @@
 /**
- * L'invio per email dalle Ricevute emesse (spec 017): lo stato dell'ultimo
- * tentativo in una cella, il reinvio di una ricevuta, l'invio di più ricevute.
+ * L'invio dalle Ricevute emesse (spec 017, 019): lo stato dell'ultimo
+ * tentativo in una cella, il (re)invio di una ricevuta, l'invio di più
+ * ricevute, e cosa fare quando una notifica non è stata consegnata.
+ *
+ * Il canale lo decide la scelta del socio (spec 019): notifica nell'app o
+ * email. L'admin non lo sceglie e non lo vede nel passo di conferma; lo
+ * incontra solo nel titolo dello stato e quando una notifica non arriva, dove
+ * sceglie se riprovare o mandarla per email questa volta (S3).
  *
  * L'invio multiplo non ha un endpoint suo: chiama quello singolo una ricevuta
  * alla volta, come l'incontro di gruppo della spec 010. Così l'avanzamento e
@@ -13,10 +19,11 @@ import { MailCheck, MailWarning } from 'lucide-react';
 import type { createApiClient, Documento, UltimoInvio } from '../api/client';
 import Modal from './Modal';
 import Avviso from './Avviso';
-import { ApiError } from '../api/client';
 import { codiceRicevuta } from '../utils/ricevuta';
-import { indirizzoValido, quandoInviata } from '../utils/email';
+import { indirizzoValido } from '../utils/email';
+import { descriviInvio, inviaUna, notificaNonConsegnata, type DaInviare } from '../utils/invio';
 import { messaggioErrore } from '../utils/errori';
+import { MOTIVO_EMAIL_NON_CONFIGURATA } from '../hooks/useEmailRicevute';
 import { ui } from '../styles/ui';
 import { theme } from '../theme';
 
@@ -25,35 +32,11 @@ type Api = ReturnType<typeof createApiClient>;
 /** Al più tante ricevute in un invio multiplo: lontano dai limiti giornalieri delle caselle. */
 export const MAX_INVIO_MULTIPLO = 50;
 
-/**
- * Invia una ricevuta e restituisce l'ultimo tentativo da mostrare sulla riga.
- * Un 502 è un tentativo arrivato al server di posta e fallito, che il backend
- * ha registrato: diventa una riga in errore. Gli altri errori (indirizzo
- * mancante, casella non pronta) non lasciano traccia e si rilanciano.
- */
-async function inviaUna(api: Api, documento: Documento, destinatario?: string): Promise<UltimoInvio> {
-  try {
-    return await api.inviaDocumento(documento.id, destinatario);
-  } catch (e) {
-    if (e instanceof ApiError && e.status === 502) {
-      return {
-        inviato_il: new Date().toISOString(),
-        destinatario: destinatario ?? documento.email_proposta ?? '',
-        esito: 'errore',
-        errore: e.message,
-      };
-    }
-    throw e;
-  }
-}
-
 /** La cella con lo stato: niente se mai inviata, busta con spunta o con avviso. */
 export function StatoInvio({ invio }: { invio: UltimoInvio | null }) {
   if (!invio) return null;
   const ok = invio.esito === 'inviato';
-  const testo = ok
-    ? `Inviata a ${invio.destinatario} il ${quandoInviata(invio.inviato_il)}`
-    : `Invio a ${invio.destinatario} non riuscito il ${quandoInviata(invio.inviato_il)}: ${invio.errore ?? ''}`;
+  const testo = descriviInvio(invio);
   const Icona = ok ? MailCheck : MailWarning;
   return (
     <span title={testo} aria-label={testo} role='img' style={{ ...styles.stato, color: ok ? theme.success : theme.danger }}>
@@ -62,34 +45,150 @@ export function StatoInvio({ invio }: { invio: UltimoInvio | null }) {
   );
 }
 
-/** Reinvio di una ricevuta, con l'indirizzo proposto e modificabile (S4). */
-export function ModaleInvio({ api, documento, onInviata, onChiudi }: {
+/**
+ * Dopo una notifica non consegnata (spec 019, S3): Riprova, o Invia per email
+ * all'indirizzo della scheda, modificabile. Nel passo finale dell'emissione e
+ * nella finestra Invia della riga.
+ */
+export function AzioniNotificaNonConsegnata({ api, documento, emailProposta, emailConfigurata, onInviata }: {
+  api: Api;
+  documento: DaInviare;
+  emailProposta: string;
+  emailConfigurata: boolean | null;
+  onInviata: (invio: UltimoInvio) => void;
+}) {
+  const [destinatario, setDestinatario] = useState(emailProposta);
+  const [inCorso, setInCorso] = useState<'' | 'riprova' | 'email'>('');
+  const [errore, setErrore] = useState('');
+  const pulito = destinatario.trim();
+  const emailSpenta = !emailConfigurata || !indirizzoValido(pulito) || !!inCorso;
+  const motivoEmail = emailConfigurata === false
+    ? MOTIVO_EMAIL_NON_CONFIGURATA
+    : !indirizzoValido(pulito) ? (pulito ? 'L\'indirizzo email non è valido' : 'Scrivi a chi inviare la ricevuta') : undefined;
+
+  const prova = async (come: 'riprova' | 'email') => {
+    setInCorso(come);
+    setErrore('');
+    try {
+      const invio = await inviaUna(api, { ...documento, canale_invio: 'push' }, come === 'email' ? pulito : undefined, come === 'email');
+      onInviata(invio);
+      if (invio.esito === 'errore') setErrore(invio.errore ?? 'Invio non riuscito');
+    } catch (e) {
+      setErrore(messaggioErrore(e));
+    } finally {
+      setInCorso('');
+    }
+  };
+
+  return (
+    <div style={styles.nonConsegnata}>
+      {errore && <Avviso tipo='errore' messaggio={errore} onChiudi={() => setErrore('')} />}
+      <div style={styles.azioniRiga}>
+        <button
+          type='button'
+          style={{ ...ui.btnSecondary, ...(inCorso ? ui.btnDisabilitato : {}) }}
+          onClick={() => prova('riprova')}
+          disabled={!!inCorso}
+        >
+          {inCorso === 'riprova' ? 'Invio...' : 'Riprova la notifica'}
+        </button>
+      </div>
+      <label style={styles.campo}>
+        Oppure mandala per email a
+        <input
+          type='email'
+          style={ui.input}
+          value={destinatario}
+          onChange={e => setDestinatario(e.target.value)}
+          placeholder='indirizzo@esempio.it'
+          autoComplete='off'
+          maxLength={254}
+          disabled={!emailConfigurata}
+        />
+        <span style={styles.nota}>Solo per questa volta: il socio continua a ricevere le prossime come ha scelto.</span>
+      </label>
+      <div style={styles.azioniRiga}>
+        <button
+          type='button'
+          style={{ ...ui.btn, ...(emailSpenta ? ui.btnDisabilitato : {}) }}
+          onClick={() => prova('email')}
+          disabled={emailSpenta}
+          title={motivoEmail}
+        >
+          {inCorso === 'email' ? 'Invio...' : 'Invia per email'}
+        </button>
+      </div>
+      {emailConfigurata === false && <p style={styles.nota}>{MOTIVO_EMAIL_NON_CONFIGURATA}.</p>}
+    </div>
+  );
+}
+
+/**
+ * (Re)invio di una ricevuta. Per email, con l'indirizzo proposto e
+ * modificabile (spec 017, S4); come notifica, senza niente da scrivere, e
+ * dopo una notifica non consegnata con Riprova / Invia per email (spec 019).
+ */
+export function ModaleInvio({ api, documento, emailConfigurata, onInviata, onChiudi }: {
   api: Api;
   documento: Documento;
+  emailConfigurata: boolean | null;
   onInviata: (invio: UltimoInvio) => void;
   onChiudi: () => void;
 }) {
   const [destinatario, setDestinatario] = useState(documento.email_proposta ?? '');
   const [inCorso, setInCorso] = useState(false);
   const [errore, setErrore] = useState('');
+  // L'ultimo tentativo visto da questa finestra: dopo una notifica non
+  // consegnata qui dentro, compaiono Riprova e Invia per email.
+  const [ultimo, setUltimo] = useState(documento.ultimo_invio);
   const codice = codiceRicevuta(documento.anno, documento.numero);
   const pulito = destinatario.trim();
-  const gia = documento.ultimo_invio?.esito === 'inviato' ? documento.ultimo_invio : null;
+  const perNotifica = documento.canale_invio === 'push';
+  const gia = ultimo?.esito === 'inviato' ? ultimo : null;
+
+  const registra = (invio: UltimoInvio) => {
+    setUltimo(invio);
+    onInviata(invio);
+    if (invio.esito === 'inviato') onChiudi();
+  };
 
   const invia = async () => {
     setInCorso(true);
     setErrore('');
     try {
-      const invio = await inviaUna(api, documento, pulito);
-      onInviata(invio);
-      if (invio.esito === 'inviato') onChiudi();
-      else setErrore(invio.errore ?? 'Invio non riuscito');
+      const invio = await inviaUna(api, documento, perNotifica ? undefined : pulito);
+      registra(invio);
+      if (invio.esito === 'errore' && !notificaNonConsegnata(invio)) setErrore(invio.errore ?? 'Invio non riuscito');
     } catch (e) {
       setErrore(messaggioErrore(e));
     } finally {
       setInCorso(false);
     }
   };
+
+  // Notifica non consegnata: le azioni sono nel corpo, il piede ha solo Chiudi.
+  if (perNotifica && ultimo && notificaNonConsegnata(ultimo)) {
+    return (
+      <Modal
+        title={`Invia la ricevuta ${codice}`}
+        width={440}
+        onClose={onChiudi}
+        footer={<button type='button' style={ui.btnSecondary} onClick={onChiudi}>Chiudi</button>}
+      >
+        <p style={styles.riga}><strong>{documento.intestatario}</strong> — {documento.causale}</p>
+        <p style={{ ...styles.riga, color: theme.danger }}>{descriviInvio(ultimo)}</p>
+        <AzioniNotificaNonConsegnata
+          api={api}
+          documento={documento}
+          emailProposta={documento.email_proposta ?? ''}
+          emailConfigurata={emailConfigurata}
+          onInviata={registra}
+        />
+      </Modal>
+    );
+  }
+
+  const spento = inCorso || (!perNotifica && (!indirizzoValido(pulito) || !emailConfigurata));
 
   return (
     <Modal
@@ -101,9 +200,10 @@ export function ModaleInvio({ api, documento, onInviata, onChiudi }: {
           <button type='button' style={ui.btnSecondary} onClick={onChiudi} disabled={inCorso}>Annulla</button>
           <button
             type='button'
-            style={{ ...ui.btn, ...(!indirizzoValido(pulito) || inCorso ? ui.btnDisabilitato : {}) }}
+            style={{ ...ui.btn, ...(spento ? ui.btnDisabilitato : {}) }}
             onClick={invia}
-            disabled={!indirizzoValido(pulito) || inCorso}
+            disabled={spento}
+            title={!perNotifica && emailConfigurata === false ? MOTIVO_EMAIL_NON_CONFIGURATA : undefined}
           >
             {inCorso ? 'Invio...' : 'Invia'}
           </button>
@@ -114,43 +214,48 @@ export function ModaleInvio({ api, documento, onInviata, onChiudi }: {
       <p style={styles.riga}><strong>{documento.intestatario}</strong> — {documento.causale}</p>
       {gia && (
         <p style={styles.gia}>
-          Già inviata a <strong>{gia.destinatario}</strong> il {quandoInviata(gia.inviato_il)}: premendo Invia
-          parte una seconda email.
+          {descriviInvio(gia)}: premendo Invia {gia.canale === 'push' ? 'parte una seconda notifica' : 'parte una seconda email'}.
         </p>
       )}
-      <label style={styles.campo}>
-        Invia a
-        <input
-          type='email'
-          style={ui.input}
-          value={destinatario}
-          onChange={e => setDestinatario(e.target.value)}
-          placeholder='indirizzo@esempio.it'
-          autoFocus
-          autoComplete='off'
-          maxLength={254}
-        />
-        <span style={styles.nota}>
-          {documento.socio_id
-            ? 'È l\'email del socio: puoi cambiarla per questo invio, la sua scheda resta com\'è.'
-            : 'Una ricevuta libera non ha una scheda: l\'indirizzo resta solo come ultimo usato.'}
-        </span>
-      </label>
+      {perNotifica ? (
+        <p style={styles.riga}>La ricevuta arriva al socio come ha scelto: non serve un indirizzo.</p>
+      ) : (
+        <label style={styles.campo}>
+          Invia a
+          <input
+            type='email'
+            style={ui.input}
+            value={destinatario}
+            onChange={e => setDestinatario(e.target.value)}
+            placeholder='indirizzo@esempio.it'
+            autoFocus
+            autoComplete='off'
+            maxLength={254}
+          />
+          <span style={styles.nota}>
+            {documento.socio_id
+              ? 'È l\'email del socio: puoi cambiarla per questo invio, la sua scheda resta com\'è.'
+              : 'Una ricevuta libera non ha una scheda: l\'indirizzo resta solo come ultimo usato.'}
+          </span>
+        </label>
+      )}
     </Modal>
   );
 }
 
-type Esito = { stato: 'attesa' | 'inviata' | 'errore'; messaggio?: string };
+type Esito = { stato: 'attesa' | 'inviata' | 'errore'; messaggio?: string; notifica?: boolean };
 
 /**
- * Invio di più ricevute insieme (S5). Tre passi: la conferma, che dice quante
- * partono e quali no; l'invio, una alla volta; il riepilogo. All'uscita le non
- * riuscite restano selezionate, per riprovare solo quelle.
+ * Invio di più ricevute insieme (spec 017, S5). Tre passi: la conferma, che
+ * dice quante partono e quali no; l'invio, una alla volta; il riepilogo.
+ * All'uscita le non riuscite (notifiche non consegnate comprese) restano
+ * selezionate, per riprovare solo quelle.
  */
-export function ModaleInvioMultiplo({ api, documenti, onInviata, onFine }: {
+export function ModaleInvioMultiplo({ api, documenti, emailConfigurata, onInviata, onFine }: {
   api: Api;
   /** Le ricevute selezionate, nell'ordine dell'elenco. */
   documenti: Documento[];
+  emailConfigurata: boolean | null;
   onInviata: (id: string, invio: UltimoInvio) => void;
   /** Gli id da lasciare selezionati: le non riuscite, o tutte se si annulla. */
   onFine: (daRiprovare: string[]) => void;
@@ -159,9 +264,14 @@ export function ModaleInvioMultiplo({ api, documenti, onInviata, onFine }: {
   const [fase, setFase] = useState<'conferma' | 'invio' | 'fine'>('conferma');
   const [esiti, setEsiti] = useState<Record<string, Esito>>({});
 
-  const senzaIndirizzo = documenti.filter(d => !d.email_proposta);
-  const gia = documenti.filter(d => d.email_proposta && d.ultimo_invio?.esito === 'inviato');
-  const daInviare = documenti.filter(d => d.email_proposta && (includiGia || d.ultimo_invio?.esito !== 'inviato'));
+  // Una ricevuta che andrà come notifica non ha bisogno di un indirizzo né
+  // della casella; una che andrà per email sì.
+  const perEmail = (d: Documento) => d.canale_invio !== 'push';
+  const senzaIndirizzo = documenti.filter(d => perEmail(d) && !d.email_proposta);
+  const senzaCasella = emailConfigurata ? [] : documenti.filter(d => perEmail(d) && d.email_proposta);
+  const inviabili = documenti.filter(d => !perEmail(d) || (d.email_proposta && emailConfigurata));
+  const gia = inviabili.filter(d => d.ultimo_invio?.esito === 'inviato');
+  const daInviare = inviabili.filter(d => includiGia || d.ultimo_invio?.esito !== 'inviato');
   const troppe = daInviare.length > MAX_INVIO_MULTIPLO;
 
   const avvia = async () => {
@@ -174,7 +284,9 @@ export function ModaleInvioMultiplo({ api, documenti, onInviata, onFine }: {
       try {
         const invio = await inviaUna(api, d);
         onInviata(d.id, invio);
-        esito = invio.esito === 'inviato' ? { stato: 'inviata' } : { stato: 'errore', messaggio: invio.errore ?? '' };
+        esito = invio.esito === 'inviato'
+          ? { stato: 'inviata' }
+          : { stato: 'errore', messaggio: invio.errore ?? '', notifica: invio.canale === 'push' };
       } catch (e) {
         esito = { stato: 'errore', messaggio: messaggioErrore(e) };
       }
@@ -187,6 +299,7 @@ export function ModaleInvioMultiplo({ api, documenti, onInviata, onFine }: {
   const fatte = valori.filter(e => e.stato !== 'attesa').length;
   const riuscite = valori.filter(e => e.stato === 'inviata').length;
   const nonRiuscite = daInviare.filter(d => esiti[d.id]?.stato === 'errore').map(d => d.id);
+  const notificheNonConsegnate = valori.filter(e => e.stato === 'errore' && e.notifica).length;
 
   const chiudi = () => {
     if (fase === 'invio') return;
@@ -225,7 +338,7 @@ export function ModaleInvioMultiplo({ api, documenti, onInviata, onFine }: {
         <>
           <p style={styles.riga}>
             Partono <strong>{daInviare.length}</strong> {daInviare.length === 1 ? 'ricevuta' : 'ricevute'}, ciascuna
-            all'email del socio o, per le libere, all'ultimo indirizzo usato.
+            come ha scelto il socio: per email o come notifica nell'app.
           </p>
           {troppe && (
             <p style={{ ...styles.riga, color: theme.danger }}>
@@ -235,7 +348,7 @@ export function ModaleInvioMultiplo({ api, documenti, onInviata, onFine }: {
           {gia.length > 0 && (
             <label style={styles.casella}>
               <input type='checkbox' checked={includiGia} onChange={e => setIncludiGia(e.target.checked)} />
-              Includi anche le {gia.length} già inviate (riceveranno una seconda email)
+              Includi anche le {gia.length} già inviate (riceveranno un secondo invio)
             </label>
           )}
           {senzaIndirizzo.length > 0 && (
@@ -249,20 +362,40 @@ export function ModaleInvioMultiplo({ api, documenti, onInviata, onFine }: {
               </ul>
             </>
           )}
+          {senzaCasella.length > 0 && (
+            <>
+              <p style={styles.riga}>
+                Saltate perché vanno per email e la casella non è configurata ({senzaCasella.length}).
+              </p>
+              <ul style={styles.elenco}>
+                {senzaCasella.map(d => <li key={d.id}>{nome(d)}</li>)}
+              </ul>
+            </>
+          )}
         </>
       ) : (
         <>
           <p style={styles.riga}>
             {fase === 'invio'
               ? <>Invio {Math.min(fatte + 1, daInviare.length)} di {daInviare.length}…</>
-              : <>Inviate <strong>{riuscite}</strong>{nonRiuscite.length > 0 && <>, non riuscite <strong>{nonRiuscite.length}</strong>: restano selezionate per riprovare</>}.</>}
+              : <>
+                  Inviate <strong>{riuscite}</strong>
+                  {nonRiuscite.length > 0 && <>, non riuscite <strong>{nonRiuscite.length}</strong>
+                    {notificheNonConsegnate > 0 && <> (di cui {notificheNonConsegnate} {notificheNonConsegnate === 1 ? 'notifica non consegnata' : 'notifiche non consegnate'}: dalla riga puoi riprovare o mandarle per email)</>}
+                    : restano selezionate per riprovare</>}.
+                </>}
           </p>
           <ul style={styles.elenco}>
             {daInviare.map(d => {
               const e = esiti[d.id];
+              const testo = e?.stato === 'inviata'
+                ? 'inviata'
+                : e?.stato === 'errore'
+                  ? `${e.notifica ? 'notifica non consegnata' : 'non riuscita'}: ${e.messaggio}`
+                  : 'in attesa';
               return (
                 <li key={d.id} style={{ color: e?.stato === 'errore' ? theme.danger : e?.stato === 'inviata' ? theme.success : '#6b7280' }}>
-                  {nome(d)} — {e?.stato === 'inviata' ? 'inviata' : e?.stato === 'errore' ? `non riuscita: ${e.messaggio}` : 'in attesa'}
+                  {nome(d)} — {testo}
                 </li>
               );
             })}
@@ -278,7 +411,9 @@ const styles: Record<string, CSSProperties> = {
   riga: { margin: '0 0 12px', fontSize: 14, color: '#374151', lineHeight: 1.5, overflowWrap: 'anywhere' },
   gia: { margin: '0 0 12px', fontSize: 13, color: '#92400e', background: '#fffbeb', padding: '8px 12px', borderRadius: 6, lineHeight: 1.5 },
   campo: { display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, color: '#555' },
-  nota: { fontSize: 12, color: '#6b7280' },
+  nota: { fontSize: 12, color: '#6b7280', margin: 0 },
   casella: { display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: '#374151', margin: '0 0 12px', cursor: 'pointer' },
   elenco: { margin: '0 0 12px', paddingLeft: 20, fontSize: 13, lineHeight: 1.6, maxHeight: 240, overflowY: 'auto', overflowWrap: 'anywhere' },
+  nonConsegnata: { display: 'flex', flexDirection: 'column', gap: 12 },
+  azioniRiga: { display: 'flex', gap: 8, flexWrap: 'wrap' },
 };

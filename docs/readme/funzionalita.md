@@ -17,6 +17,10 @@
 - Ricevute per email (spec 017): "Crea e invia" all'emissione, reinvio e invio multiplo da Ricevute
   emesse, con lo stato dell'ultimo invio; la casella del club si configura in Impostazioni, con
   un'email di prova *(modulo opzionale)*
+- Ricevute come notifica nell'app (spec 019): il socio sceglie in Impostazioni, card *Le tue
+  ricevute*, se riceverle per email o come notifica sul telefono, con una prova guidata per iPhone e
+  Android; l'admin continua a usare "Crea e invia" senza vedere il canale, e se una notifica non
+  arriva sceglie se riprovare o mandarla per email *(modulo opzionale)*
 - Resoconto: un istruttore vede gli incontri che ha tenuto, con numero e costo complessivo del periodo filtrato
 - Resoconti per l'admin: gli incontri tenuti da un istruttore, filtrabili per periodo e attività, con la
   rendicontazione di quelli già riconosciuti

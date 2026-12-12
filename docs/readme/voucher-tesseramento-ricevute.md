@@ -121,15 +121,21 @@ intestazione e piè di pagina: *Invio email* è la configurazione generale della
 anche ad altre email. Un'**email di prova** verifica la casella salvata. L'oggetto è
 automatico, `Ricevuta numero <numero> del <gg/mm/aaaa>`, e il PDF conservato viaggia in allegato.
 
+Con **Gmail** serve una *password per le app* (da https://myaccount.google.com/apppasswords, con la
+verifica in due passaggi attiva) al posto della password dell'account, server `smtp.gmail.com`, STARTTLS
+sulla porta 587: i passi sono nel manuale dell'app, sezione *Invio email*.
+
 - **Crea e invia** (proposto) o **Crea**: il bottone di conferma dell'anteprima ha un menu con le due
   scelte. Con *Crea e invia* il campo *Invia a* propone l'email della scheda del socio, modificabile per
   quel solo invio senza toccare la scheda; per una ricevuta libera l'indirizzo si scrive. L'invio
   parte **dopo** che l'emissione è registrata: una casella che non risponde non blocca né annulla la
-  ricevuta, e l'esito torna nella risposta.
+  ricevuta, e l'esito torna nella risposta. Se la ricevuta non si può inviare in nessun modo (casella
+  non configurata e socio senza notifica attiva) resta solo **Crea** (spec 019).
 - **Nessun download automatico**: finita l'emissione, una finestra dice com'è andata e chiede se
   scaricare il PDF.
-- **Ricevute emesse** ha la colonna *Email*: l'esito dell'ultimo invio (inviata o non riuscita, con
-  indirizzo, data ed errore) e il bottone per inviare o reinviare quella ricevuta.
+- **Ricevute emesse** ha la colonna *Invio*: l'esito dell'ultimo invio (inviata o non riuscita, con
+  indirizzo o "come notifica nell'app", data ed errore) e il bottone per inviare o reinviare quella
+  ricevuta.
 - **Invio multiplo**: selezionate più ricevute, *Invia selezionate* le manda una alla volta (al massimo
   50), ciascuna all'email del socio o, per una libera, all'ultimo indirizzo usato. Le già inviate
   restano fuori salvo richiesta, quelle senza indirizzo si saltano.
@@ -145,6 +151,39 @@ l'invio resta spento; il resto dell'applicazione funziona. Cambiare la chiave re
 password salvata: va riscritta nella card.
 
 Con il modulo spento non c'è niente di tutto questo: né la card, né il bottone, né le API.
+
+## Ricevute come notifica nell'app
+
+Il socio sceglie come ricevere le sue ricevute (spec 019): in **Impostazioni**, card *Le tue
+ricevute*, che vede chiunque abbia una scheda socio collegata, col modulo Ricevute acceso. Due
+opzioni: **Email** (il default, come sopra) o **Notifica nell'app**.
+
+- La notifica si sceglie **solo dall'app installata** e dove il dispositivo ha le notifiche web
+  (iPhone con iOS 16.4 o successivo, Android, computer). Altrove l'opzione è spenta, con il motivo e il
+  rimedio (installare l'app, aggiornare iOS).
+- **Attiva le notifiche** chiede il permesso (solo al tocco), iscrive il dispositivo e manda una
+  **notifica di prova**. La scelta si salva solo quando il socio conferma di averla vista; se il
+  permesso è negato o la prova non arriva entro 30 secondi, la card mostra cosa controllare su iPhone
+  o Android e la preferenza resta Email.
+- Le notifiche vanno a **tutti i dispositivi** dell'account (al massimo 10). La card li elenca, ne
+  toglie uno e rimanda la prova. **Esci** toglie il dispositivo da cui si esce; rientrando si rifà da
+  solo. All'apertura dell'app, se il permesso è stato tolto dalle impostazioni del telefono, compare un
+  avviso.
+- La notifica ha come titolo il nome del club e come testo `Ricevuta numero N/AAAA disponibile`, senza
+  importo. Il tocco apre l'app sulla ricevuta (passando dall'accesso, se serve).
+
+**L'admin non sceglie e non vede il canale**: *Crea e invia*, il reinvio e l'invio multiplo partono
+come ha scelto il socio. Il campo *Invia a* compare solo quando l'invio andrà per email, e con la
+notifica attiva *Crea e invia* c'è anche senza casella configurata. Il canale compare solo nel titolo
+dello stato in *Ricevute emesse*. Se una notifica **non viene consegnata** (nessun dispositivo attivo,
+servizi push che rifiutano), l'admin lo vede nel passo finale e dalla riga, e sceglie **Riprova** o
+**Invia per email** all'indirizzo della scheda, modificabile, solo per quella volta: la preferenza del
+socio non cambia. Nessun ripiego automatico sull'email.
+
+Le notifiche sono firmate con una coppia di chiavi **VAPID** che il backend genera al primo uso e
+conserva nel database, la privata cifrata con `SECRETS_ENCRYPTION_KEY` come la password della casella:
+senza quella chiave le notifiche restano spente (409). Il registro `documento_invio` riporta anche il
+canale e, per una notifica, quanti dispositivi l'hanno accettata.
 
 ## Voci già registrate
 

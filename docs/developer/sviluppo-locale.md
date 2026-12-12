@@ -110,6 +110,13 @@ manifest statico `frontend/public/manifest.webmanifest`, con nome e logo di Club
 genera il deploy. Per ripartire puliti dopo una prova: DevTools › Application › Storage › **Clear site
 data**, che toglie service worker, cache e sessione salvata.
 
+Lo stesso vale per le **notifiche push** (spec 019): il service worker è `frontend/src/sw.ts`, compilato
+da vite-plugin-pwa in `dist/sw.js`, quindi si provano con `build` + `preview`. Chrome sul computer le
+riceve anche da `localhost` (con l'app installata da lì): il backend deve avere
+`SECRETS_ENCRYPTION_KEY` (la scrive `init-local.sh`) e manda davvero ai server di Google, quindi serve la
+rete. Su un telefono servono https e un dominio vero: si provano in dev. La suite API usa invece un
+servizio push finto (`tests/api/pushFinto.ts`), senza rete.
+
 Le icone dell'app (`frontend/public/branding/icone/`) le genera `frontend/scripts/genera-icone.mjs`
 prima di ogni `dev` e `build`, a partire dai loghi in `branding/`.
 

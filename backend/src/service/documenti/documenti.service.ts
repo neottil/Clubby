@@ -395,6 +395,10 @@ export interface UltimoInvio {
   destinatario: string;
   esito: 'inviato' | 'errore';
   errore: string | null;
+  /** `email` o `push` (spec 019). */
+  canale: 'email' | 'push';
+  /** Per una notifica: i dispositivi che l'hanno accettata. */
+  dispositivi: number | null;
 }
 
 export interface RigaElencoDocumenti extends Documento {
@@ -409,6 +413,12 @@ export interface RigaElencoDocumenti extends Documento {
    * uno: l'invio multiplo salta queste ricevute, quello singolo lo chiede.
    */
   email_proposta: string | null;
+  /**
+   * Il canale che un invio senza `canale` userebbe adesso (spec 019): `push`
+   * per un socio che ha scelto la notifica e ha un account collegato. Al
+   * frontend serve solo a non chiedere un indirizzo dove non serve.
+   */
+  canale_invio: 'email' | 'push';
 }
 
 export interface PaginaDocumenti {
@@ -445,8 +455,11 @@ export async function listDocumenti(options: ListDocumentiOptions = {}): Promise
     `SELECT d.id, d.anno, d.numero, d.data_documento, d.socio_id, d.intestatario,
             d.causale, d.importo, d.importo_lettere, d.nome_file, d.emesso_da,
             d.created_at, s.nome, s.cognome, s.email AS email_socio,
+            CASE WHEN s.invio_ricevute = 'push' AND s.id_viewer IS NOT NULL
+                 THEN 'push' ELSE 'email' END AS canale_invio,
             ui.created_at AS invio_il, ui.destinatario AS invio_destinatario,
             ui.esito AS invio_esito, ui.errore AS invio_errore,
+            ui.canale AS invio_canale, ui.dispositivi AS invio_dispositivi,
             COUNT(*) OVER() AS total_count
        FROM documento d
        -- LEFT: le ricevute libere (spec 013) non hanno un socio, e con una
@@ -458,7 +471,7 @@ export async function listDocumenti(options: ListDocumentiOptions = {}): Promise
        -- ciò su cui l'admin deve agire. Una riga per ricevuta, dall'indice
        -- (documento_id, created_at DESC).
        LEFT JOIN LATERAL (
-         SELECT di.created_at, di.destinatario, di.esito, di.errore
+         SELECT di.created_at, di.destinatario, di.esito, di.errore, di.canale, di.dispositivi
            FROM documento_invio di
           WHERE di.documento_id = d.id
           ORDER BY di.created_at DESC
@@ -473,8 +486,9 @@ export async function listDocumenti(options: ListDocumentiOptions = {}): Promise
   const total = result.rows.length > 0 ? Number(result.rows[0].total_count) : 0;
   const rows = result.rows.map((row): RigaElencoDocumenti => {
     const {
-      total_count: _n, nome, cognome, email_socio,
+      total_count: _n, nome, cognome, email_socio, canale_invio,
       invio_il, invio_destinatario, invio_esito, invio_errore,
+      invio_canale, invio_dispositivi,
       ...documento
     } = row as Record<string, unknown>;
     const ultimoInvio: UltimoInvio | null = invio_il
@@ -483,6 +497,8 @@ export async function listDocumenti(options: ListDocumentiOptions = {}): Promise
           destinatario: invio_destinatario as string,
           esito: invio_esito as UltimoInvio['esito'],
           errore: (invio_errore as string) ?? null,
+          canale: (invio_canale as UltimoInvio['canale']) ?? 'email',
+          dispositivi: invio_dispositivi === null || invio_dispositivi === undefined ? null : Number(invio_dispositivi),
         }
       : null;
     const emailSocio = typeof email_socio === 'string' && email_socio.trim() ? email_socio.trim() : null;
@@ -491,7 +507,10 @@ export async function listDocumenti(options: ListDocumentiOptions = {}): Promise
       nome: (nome as string) ?? null,
       cognome: (cognome as string) ?? null,
       ultimo_invio: ultimoInvio,
-      email_proposta: documento.socio_id ? emailSocio : (ultimoInvio?.destinatario ?? null),
+      email_proposta: documento.socio_id
+        ? emailSocio
+        : (ultimoInvio?.canale === 'email' ? ultimoInvio.destinatario : null),
+      canale_invio: canale_invio as RigaElencoDocumenti['canale_invio'],
     };
   });
 

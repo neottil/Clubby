@@ -44,6 +44,13 @@ spec:
             # ripartire il pod quando cambia.
             - name: RECHARGE_MODE
               value: "${RECHARGE_MODE}"
+            # Notifiche push delle ricevute (spec 019): il dominio dell'app è
+            # il "subject" della firma VAPID, il nome del club il titolo di
+            # ogni notifica. Le stesse Variables del frontend.
+            - name: APP_DOMAIN
+              value: "${APP_DOMAIN}"
+            - name: TENANT_NAME
+              value: "${TENANT_NAME}"
           # Il picco di memoria è la generazione dei PDF delle ricevute: un
           # OOMKilled durante un'emissione vuol dire che il limite è basso.
           # Senza limite, quel picco toglierebbe memoria al database sulla

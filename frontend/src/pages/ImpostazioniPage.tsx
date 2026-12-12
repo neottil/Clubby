@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { createApiClient, nomeIstruttore, DIMENSIONE_PAGINA, type Attivita, type Istruttore, type TaglioRicarica, type Socio, type Ruolo } from '../api/client';
 import { useElencoPaginato, type Pagina } from '../hooks/useElencoPaginato';
@@ -11,6 +11,7 @@ import SocioSelect from '../components/SocioSelect';
 import CardCollassabile from '../components/CardCollassabile';
 import CardAnni from '../components/CardAnni';
 import CardEmailRicevute from '../components/CardEmailRicevute';
+import CardLeTueRicevute from '../components/CardLeTueRicevute';
 import BottoneIcona from '../components/BottoneIcona';
 import Conferma from '../components/Conferma';
 import { useConferma } from '../hooks/useConferma';
@@ -42,7 +43,29 @@ interface UtenteRegistrato {
 
 const RUOLI: Ruolo[] = ['socio', 'istruttore'];
 
+/**
+ * Impostazioni: quelle del club per l'admin, e "Le tue ricevute" per chiunque
+ * abbia una scheda socio collegata, col modulo Ricevute (spec 019, R21). Un
+ * socio o un istruttore vede solo la sua card; un admin con scheda la vede
+ * sopra quelle del club; un admin senza scheda vede la pagina di sempre.
+ */
 export default function ImpostazioniPage() {
+  const { token, user, socioCollegato } = useAuth();
+  const conCardSocio = config.moduli.ricevute && socioCollegato === true;
+  if (user?.isAdmin) {
+    return <ImpostazioniClub cardSocio={conCardSocio ? <CardLeTueRicevute api={createApiClient(token)} /> : null} />;
+  }
+  if (socioCollegato === null && config.moduli.ricevute) return <div style={styles.loading}>Caricamento...</div>;
+  if (!conCardSocio) return <Navigate to='/soci' replace />;
+  return (
+    <div style={styles.page}>
+      <h2 style={styles.title}>Impostazioni</h2>
+      <CardLeTueRicevute api={createApiClient(token)} apertaDiDefault />
+    </div>
+  );
+}
+
+function ImpostazioniClub({ cardSocio }: { cardSocio: React.ReactNode }) {
   const { token, user } = useAuth();
   const navigate = useNavigate();
   const api = createApiClient(token);
@@ -442,6 +465,8 @@ export default function ImpostazioniPage() {
   return (
     <div style={styles.page}>
       <h2 style={styles.title}>Impostazioni</h2>
+
+      {cardSocio}
 
       {error      && <Avviso tipo='errore' messaggio={error} onChiudi={() => setError('')} />}
       {successMsg && <Avviso tipo='successo' messaggio={successMsg} onChiudi={() => setSuccessMsg('')} />}

@@ -86,7 +86,11 @@ export default function Layout({ children }: LayoutProps) {
     ] : []),
     { to: '/manuale', label: 'Manuale' },
     { to: '/info',    label: 'Info' },
-    ...(user?.isAdmin ? [{ to: '/impostazioni', label: 'Impostazioni' }] : []),
+    // Impostazioni anche per chi ha una scheda socio, col modulo Ricevute:
+    // lì sceglie come ricevere le ricevute (spec 019, R21).
+    ...(user?.isAdmin || (config.moduli.ricevute && socioCollegato === true)
+      ? [{ to: '/impostazioni', label: 'Impostazioni' }]
+      : []),
   ];
 
   return (

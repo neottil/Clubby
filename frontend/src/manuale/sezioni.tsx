@@ -19,6 +19,8 @@ import {
   LockOpen, LogOut, MailCheck, MailWarning, Pencil, Plus, Send, Trash2, Unlink, X,
 } from 'lucide-react';
 import Pulsante from './Pulsante';
+import { config } from '../config';
+import { istruzioni } from '../utils/notifiche';
 
 export interface ContestoManuale {
   admin: boolean;
@@ -239,8 +241,55 @@ export const SEZIONI: Sezione[] = [
           riga senza codice non è ancora stata documentata.
         </p>
         <p>
-          Il club può anche mandarti la ricevuta per email, all'indirizzo della tua scheda socio, con il PDF
-          allegato. Se non la trovi, guarda nello spam: in ogni caso resta scaricabile da qui.
+          Il club può anche mandarti la ricevuta: per email, all'indirizzo della tua scheda socio con il PDF
+          allegato, oppure come notifica sul telefono, se lo scegli (vedi{' '}
+          <a href="#ricevute-sul-telefono">Ricevere le ricevute sul telefono</a>). Se un'email non la trovi,
+          guarda nello spam: in ogni caso la ricevuta resta scaricabile da qui.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: 'ricevute-sul-telefono',
+    titolo: 'Ricevere le ricevute sul telefono',
+    gruppo: 'I tuoi dati',
+    visibile: c => c.moduli.ricevute && haScheda(c),
+    contenuto: () => (
+      <>
+        <p>
+          Nel menu, <strong>Impostazioni</strong> › card <strong>Le tue ricevute</strong>, scegli come ricevere
+          le ricevute che il club ti emette: <strong>Email</strong> (all'indirizzo della tua scheda) oppure{' '}
+          <strong>Notifica nell'app</strong>. Con la notifica, quando il club ti manda una ricevuta ti arriva
+          un avviso sul telefono con il nome del club e il numero della ricevuta; toccandolo si apre l'app, e{' '}
+          <strong>Apri la ricevuta</strong> mostra il PDF.
+        </p>
+        <p>
+          La notifica si sceglie solo dall'<strong>app installata</strong> (vedi{' '}
+          <a href="#installare-app">Installare l'app sul telefono</a>): aperta nel browser, l'opzione è spenta e
+          ti dice perché. Su iPhone serve iOS 16.4 o successivo.
+        </p>
+        <p>
+          Scegli <strong>Notifica nell'app</strong> e tocca <strong>Attiva le notifiche</strong>: il telefono
+          chiede il permesso (rispondi <strong>Consenti</strong>), poi ti arriva una notifica di prova. Se l'hai
+          vista, tocca <strong>Sì, l'ho vista</strong> e la scelta è salvata. Finché la prova non riesce, le
+          ricevute continuano ad arrivarti per email.
+        </p>
+        <p>Se la notifica di prova non compare:</p>
+        <p><strong>Su iPhone</strong></p>
+        <ul style={stili.elenco}>
+          {istruzioni('iphone', config.tenantName).map(r => <li key={r}>{r}</li>)}
+        </ul>
+        <p><strong>Su Android</strong></p>
+        <ul style={stili.elenco}>
+          {istruzioni('android', config.tenantName).map(r => <li key={r}>{r}</li>)}
+        </ul>
+        <p>
+          Poi torna nella card e tocca <strong>Riprova</strong>. Le notifiche arrivano a tutti i dispositivi
+          su cui le hai attivate: la card li elenca, ne toglie uno con <Pulsante icona={Trash2} nome='Togli' />{' '}
+          e ti fa mandare una <strong>notifica di prova</strong> quando vuoi. Con{' '}
+          <Pulsante icona={LogOut} nome='Esci' /> il telefono smette di riceverle finché non rientri. Se togli
+          il permesso dalle impostazioni del telefono, all'apertura dell'app compare un avviso con{' '}
+          <strong>Riattivale</strong>.
         </p>
       </>
     ),
@@ -497,35 +546,134 @@ export const SEZIONI: Sezione[] = [
           <strong>non socio</strong>. Per gli incassi di un socio registrati in Clubby usa le voci, così il
           socio ritrova la ricevuta nella sua area.
         </p>
-        <h4 style={stili.sottotitolo}>Invio per email</h4>
         <p>
-          Le ricevute partono per email dalla casella del club, che si configura una volta nella card{' '}
-          <strong>Invio email</strong> delle Impostazioni (vedi{' '}
-          <a href="#admin-impostazioni">Impostazioni</a>). Finché la casella non è configurata,{' '}
-          <strong>Crea e invia</strong> e l'invio dall'elenco sono spenti, e il passaggio del mouse dice perché.
+          Le ricevute si possono anche mandare al socio, per email o come notifica nell'app, alla creazione o
+          dopo: vedi <a href="#admin-email-ricevute">Email e notifiche per le ricevute</a>.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: 'admin-email-ricevute',
+    titolo: 'Email e notifiche per le ricevute',
+    gruppo: 'Amministrazione',
+    visibile: c => c.admin && c.moduli.ricevute,
+    contenuto: () => (
+      <>
+        <p>
+          Ogni socio sceglie come ricevere le sue ricevute: per email o come notifica nell'app (vedi{' '}
+          <a href="#ricevute-sul-telefono">Ricevere le ricevute sul telefono</a>). Tu non scegli niente:{' '}
+          <strong>Crea e invia</strong> e i reinvii partono come ha scelto il socio. Le email partono dalla
+          casella del club, che si configura una volta nella card <strong>Invio email</strong> delle
+          Impostazioni (vedi <a href="#admin-invio-email">Invio email</a>).
         </p>
         <p>
-          <strong>Crea e invia</strong> è la scelta proposta: sotto compare il campo <strong>Invia a</strong>{' '}
-          con l'email della scheda del socio. Puoi cambiarla per questo invio senza toccare la scheda. Per una
-          ricevuta libera, o un socio senza email, l'indirizzo va scritto. Con <strong>Crea</strong> la
-          ricevuta si emette e basta. L'email ha per oggetto <em>Ricevuta numero 12 del 08/12/2026</em>, il
-          testo scritto nelle Impostazioni e il PDF allegato. Se l'invio non riesce, la ricevuta resta emessa
-          comunque, e si riprova dall'elenco.
+          <strong>Crea e invia</strong> è la scelta proposta. Se la ricevuta andrà per email, sotto compare il
+          campo <strong>Invia a</strong> con l'email della scheda del socio: puoi cambiarla per questo invio
+          senza toccare la scheda. Per una ricevuta libera, o un socio senza email, l'indirizzo va scritto. Se
+          andrà come notifica non c'è niente da scrivere. Con <strong>Crea</strong> la ricevuta si emette e
+          basta. Quando la ricevuta non si può inviare in nessun modo (casella non configurata e socio senza
+          notifiche) c'è solo <strong>Crea</strong>. L'email ha per oggetto <em>Ricevuta numero 12 del 08/12/2026</em>, il <strong>Testo dell'email</strong> (vedi
+          sotto) e il PDF allegato; la notifica dice <em>Ricevuta numero 12/2026 disponibile</em>, senza
+          importo. Se l'invio non riesce, la ricevuta resta emessa comunque, e si riprova dall'elenco.
         </p>
         <p>
-          In <strong>Ricevute emesse</strong> la colonna <strong>Email</strong> mostra l'ultimo invio:{' '}
+          Se una <strong>notifica non viene consegnata</strong> (il socio ha tolto l'app o le notifiche), lo
+          vedi subito dopo l'emissione e dalla riga in Ricevute emesse: scegli{' '}
+          <strong>Riprova la notifica</strong> oppure <strong>Invia per email</strong>, all'email della scheda
+          (modificabile). L'email vale solo per quella volta: il socio continua a ricevere le prossime come ha
+          scelto.
+        </p>
+        <p>
+          In <strong>Ricevute emesse</strong> la colonna <strong>Invio</strong> mostra l'ultimo invio:{' '}
           <Pulsante icona={MailCheck} nome='inviata' /> o <Pulsante icona={MailWarning} nome='non riuscita' />,
-          con indirizzo, data ed eventuale errore al passaggio del mouse. Nessuna icona vuol dire mai inviata.{' '}
-          <Pulsante icona={Send} nome='Invia per email' /> manda (o rimanda) quella ricevuta, con l'indirizzo
-          proposto e modificabile.
+          con indirizzo (o "come notifica nell'app"), data ed eventuale errore al passaggio del mouse. Nessuna
+          icona vuol dire mai inviata. <Pulsante icona={Send} nome='Invia' /> manda (o rimanda) quella
+          ricevuta.
         </p>
         <p>
           Per mandarne tante insieme, spunta le ricevute nella prima colonna e premi{' '}
-          <strong>Invia selezionate</strong> (al massimo 50 per volta). Ciascuna va all'email del socio o, per le
-          libere, all'ultimo indirizzo usato; quelle senza indirizzo vengono saltate e mostrate. Le ricevute
+          <strong>Invia selezionate</strong> (al massimo 50 per volta). Ciascuna parte come ha scelto il socio;
+          quelle per email senza indirizzo, o senza casella configurata, vengono saltate e mostrate. Le ricevute
           già inviate restano fuori, a meno di spuntare <strong>Includi anche le già inviate</strong>. Alla
-          fine vedi l'esito di ognuna, e quelle non riuscite restano selezionate per riprovare.
+          fine vedi l'esito di ognuna, notifiche non consegnate comprese, e quelle non riuscite restano
+          selezionate per riprovare.
         </p>
+        <h4 style={stili.sottotitolo}>Testo dell'email</h4>
+        <p>
+          Il corpo delle email si scrive nella card <strong>Ricevute</strong> delle Impostazioni, nel campo{' '}
+          <strong>Testo dell'email</strong>, sotto intestazione e piè di pagina, e si salva con{' '}
+          <strong>Salva i testi della ricevuta</strong>. È lo stesso per tutte le ricevute: numero e data
+          stanno nell'oggetto, che è automatico, e il resto nel PDF allegato.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: 'admin-invio-email',
+    titolo: 'Invio email',
+    gruppo: 'Amministrazione',
+    visibile: c => c.admin && c.moduli.ricevute,
+    contenuto: () => (
+      <>
+        <p>
+          La card <strong>Invio email</strong> delle Impostazioni configura la casella da cui Clubby manda le
+          email, per ora le ricevute. Usa la casella del club: i campi sono questi.
+        </p>
+        <ul style={stili.elenco}>
+          <li><strong>Server SMTP</strong>: il server di posta in uscita del tuo fornitore.</li>
+          <li>
+            <strong>Sicurezza</strong> e <strong>Porta</strong>: di solito STARTTLS con porta 587, oppure
+            SSL/TLS con porta 465. Cambiando la sicurezza la porta si adegua da sola.
+          </li>
+          <li><strong>Utente</strong> e <strong>Password</strong>: le credenziali della casella.</li>
+          <li>
+            <strong>Nome del mittente</strong> e <strong>Indirizzo del mittente</strong>: come appaiono le
+            email a chi le riceve. Se l'indirizzo resta vuoto vale l'utente, e le risposte arrivano lì. Usa
+            l'indirizzo della casella stessa, o le email finiscono nello spam.
+          </li>
+        </ul>
+        <p>
+          La password non si rilegge: il campo resta vuoto, l'etichetta dice{' '}
+          <strong>Password (salvata)</strong>, e lasciarlo vuoto la conserva. Premi{' '}
+          <strong>Salva la casella</strong>, poi scrivi un indirizzo e premi{' '}
+          <Pulsante icona={Send} nome="Invia un'email di prova" />: se non arriva, guarda anche nello spam.
+          La prova usa la casella salvata, quindi con modifiche da salvare è spenta.
+        </p>
+        <p>
+          Il testo delle email delle ricevute non si scrive qui: vedi{' '}
+          <a href="#admin-email-ricevute">Email e notifiche per le ricevute</a>.
+        </p>
+        <div style={stili.riquadro}>
+          <h4 style={{ ...stili.sottotitolo, marginTop: 0 }}>Esempio: un account Gmail</h4>
+          <p style={{ margin: '0 0 8px' }}>
+            Gmail non accetta la password normale dell'account: serve una <strong>password per le app</strong>,
+            un codice creato apposta per Clubby.
+          </p>
+          <ol style={stili.elenco}>
+            <li>Sull'account Google del club attiva la <strong>Verifica in due passaggi</strong>.</li>
+            <li>
+              Apri la pagina delle password per le app,{' '}
+              <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener noreferrer">
+                myaccount.google.com/apppasswords
+              </a>
+              , crea una password con un nome come <em>Clubby</em> e copia il codice di 16 lettere (gli spazi
+              non contano).
+            </li>
+            <li>
+              Nella card: server <code>smtp.gmail.com</code>, Sicurezza <strong>STARTTLS</strong>, porta{' '}
+              <code>587</code>, utente l'indirizzo Gmail completo, password la password per le app (
+              <strong>non</strong> quella dell'account), indirizzo del mittente lo stesso indirizzo Gmail.
+            </li>
+            <li>Salva la casella e manda l'email di prova.</li>
+          </ol>
+          <p style={{ margin: '8px 0 0' }}>
+            Se la pagina dice che le password per le app non sono disponibili, manca la verifica in due
+            passaggi oppure, con un account Google Workspace, l'amministratore del dominio le ha disattivate.
+            Cambiare la password dell'account Google revoca le password per le app: allora ne va creata una
+            nuova e salvata nella card.
+          </p>
+        </div>
       </>
     ),
   },
@@ -538,6 +686,12 @@ export const SEZIONI: Sezione[] = [
       <>
         <p>La pagina <strong>Impostazioni</strong> è divisa in card, che si aprono e si chiudono:</p>
         <ul style={stili.elenco}>
+          {c.moduli.ricevute && c.schedaCollegata === true && (
+            <li>
+              <strong>Le tue ricevute</strong>, in cima: come ricevi tu le ricevute, se hai una scheda socio
+              (vedi <a href="#ricevute-sul-telefono">Ricevere le ricevute sul telefono</a>).
+            </li>
+          )}
           <li>
             <strong>Ricariche</strong>: la percentuale o i tagli delle ricariche, secondo la modalità del club
             (vedi <a href="#admin-voucher">Voucher e ricariche</a>).
@@ -557,15 +711,9 @@ export const SEZIONI: Sezione[] = [
           )}
           {c.moduli.ricevute && (
             <li>
-              <strong>Invio email</strong>: la casella da cui Clubby manda le email, per ora le ricevute. Scrivi server SMTP,{' '}
-              <strong>Sicurezza</strong> (di solito STARTTLS con porta 587), utente e password, il nome e
-              l'indirizzo del mittente (vuoto, vale l'utente), a cui arrivano anche le risposte. Con Gmail
-              serve la verifica in due passaggi e una <strong>password per le app</strong>, non quella normale.
-              La password non si rilegge: il campo resta vuoto, l'etichetta dice <strong>Password (salvata)</strong> e
-              lasciarlo vuoto la conserva. Dopo{' '}
-              <strong>Salva la casella</strong>, scrivi un indirizzo e premi{' '}
-              <Pulsante icona={Send} nome="Invia un'email di prova" /> per controllare che tutto funzioni,
-              guardando anche nello spam.
+              <strong>Invio email</strong>: la casella da cui Clubby manda le email, per ora le ricevute, con
+              l'email di prova. Come si compila, con l'esempio di Gmail: vedi{' '}
+              <a href="#admin-invio-email">Invio email</a>.
             </li>
           )}
           <li>
@@ -611,4 +759,6 @@ export const SEZIONI: Sezione[] = [
 const stili: Record<string, React.CSSProperties> = {
   sottotitolo: { margin: '20px 0 8px', fontSize: 15 },
   elenco: { paddingLeft: 20, margin: '8px 0', display: 'flex', flexDirection: 'column', gap: 8 },
+  // L'esempio di Gmail: staccato dal testo, perché vale solo per chi usa Gmail.
+  riquadro: { border: '1px solid #e5e7eb', borderRadius: 8, padding: '12px 16px', margin: '16px 0 0', background: '#f9fafb' },
 };

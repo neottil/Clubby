@@ -72,6 +72,13 @@ tags:
       dell'ambiente vale `true`; altrove rispondono `404` come un percorso inesistente,
       qualunque sia il ruolo di chi chiama.
   - name: Impostazioni
+  - name: Notifiche
+    description: |
+      Notifiche push dell'app installata e preferenze del socio sulle ricevute (spec 019).
+      Ogni ruolo, sempre sul **proprio** account.
+
+      **Modulo opzionale.** Presenti solo dove la variabile `ENABLE_MODULE_RICEVUTE`
+      dell'ambiente vale `true`; altrove rispondono `404`.
   - name: Anni
     description: Anni con dati e loro chiusura (spec 015)
   - name: Amministrazione
@@ -1230,6 +1237,10 @@ paths:
         Mescolarli è un 400. Per una ricevuta di socio l'importo è ricalcolato dal
         database; per una libera è la somma delle righe. In entrambi i casi un totale
         mandato dal client viene ignorato.
+
+        `invio` (spec 019) dice cosa offrire nel passo di conferma: Crea e invia solo se
+        `possibile`, il campo dell'indirizzo solo se `indirizzo`. Non riporta il canale
+        né la preferenza del socio.
       requestBody:
         required: true
         content:
@@ -1372,16 +1383,23 @@ paths:
   /api/documenti/{id}/invio:
     post:
       tags: [Documenti]
-      summary: Invia (o reinvia) una ricevuta per email
+      summary: Invia (o reinvia) una ricevuta
       description: |
-        Solo admin, modulo ricevute (spec 017). Manda il PDF conservato in allegato,
-        con oggetto `Ricevuta numero <numero> del <gg/mm/aaaa>` e il testo scritto in
-        Impostazioni, dalla casella configurata lì.
+        Solo admin, modulo ricevute (spec 017, 019). Il **canale** lo decide la scelta
+        del socio: se ha scelto la notifica nell'app e ha un account collegato, la
+        ricevuta va come notifica push a tutti i dispositivi dell'account (riuscita se
+        almeno uno l'accetta; `destinatario` è ignorato); altrimenti per email.
+        `canale: "email"` forza l'email per questa volta, dopo una notifica non
+        consegnata, senza cambiare la preferenza del socio.
 
-        Il destinatario è `destinatario`, se presente (vale per questo invio e **non**
-        si salva sulla scheda); altrimenti l'email della scheda del socio, o per una
-        ricevuta libera l'ultimo indirizzo usato. Ogni tentativo che arriva al server
-        di posta si registra, riuscito o no, e compare in `ultimo_invio` dell'elenco.
+        Per email: il PDF conservato in allegato, con oggetto `Ricevuta numero <numero>
+        del <gg/mm/aaaa>` e il testo scritto in Impostazioni, dalla casella configurata
+        lì. Il destinatario è `destinatario`, se presente (vale per questo invio e
+        **non** si salva sulla scheda); altrimenti l'email della scheda del socio, o per
+        una ricevuta libera l'ultimo indirizzo usato.
+
+        Ogni tentativo che arriva al server di posta o ai servizi push si registra,
+        riuscito o no, e compare in `ultimo_invio` dell'elenco.
       parameters:
         - name: id
           in: path
@@ -1400,6 +1418,10 @@ paths:
                   type: string
                   format: email
                   maxLength: 254
+                canale:
+                  type: string
+                  enum: [email]
+                  description: Solo `email`, per mandare per email anche a un socio che ha scelto la notifica.
       responses:
         '200':
           description: Ricevuta inviata
@@ -1426,7 +1448,241 @@ paths:
         '502':
           description: |
             Il server di posta ha rifiutato o non ha risposto (autenticazione,
-            connessione, timeout). Il tentativo resta registrato come errore.
+            connessione, timeout), oppure nessun dispositivo del socio ha accettato la
+            notifica ("Notifica non consegnata: ..."). Il tentativo resta registrato
+            come errore.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errore'
+
+  # ---------------------------------------------------------------------------
+  /api/push/chiave:
+    get:
+      tags: [Notifiche]
+      summary: Chiave pubblica VAPID del club
+      description: |
+        La chiave con cui il browser iscrive il dispositivo (`applicationServerKey`). La
+        coppia la genera il backend al primo uso e la salva nel database, la privata
+        cifrata con `SECRETS_ENCRYPTION_KEY`.
+      responses:
+        '200':
+          description: La chiave, base64url (punto P-256 non compresso)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [chiave]
+                properties:
+                  chiave:
+                    type: string
+        '401':
+          $ref: '#/components/responses/NonAutenticato'
+        '409':
+          description: |
+            "Notifiche non disponibili": manca `SECRETS_ENCRYPTION_KEY`, o non è quella
+            con cui è stata cifrata la chiave salvata. Nessuna coppia viene generata o
+            sostituita.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errore'
+
+  /api/push/iscrizioni:
+    post:
+      tags: [Notifiche]
+      summary: Iscrive questo dispositivo alle notifiche
+      description: |
+        Salva l'iscrizione del browser (`PushSubscription.toJSON()`) per l'account che
+        chiama. Lo stesso endpoint ripresentato aggiorna la riga, anche se era di un
+        altro account (telefono condiviso). Oltre 10 dispositivi, il più vecchio sparisce.
+        L'endpoint deve essere https su un servizio push dei browser (FCM, Apple,
+        Mozilla, Microsoft).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [endpoint, keys]
+              properties:
+                endpoint:
+                  type: string
+                  format: uri
+                  maxLength: 2000
+                keys:
+                  type: object
+                  required: [p256dh, auth]
+                  properties:
+                    p256dh:
+                      type: string
+                      description: base64url, 65 byte
+                    auth:
+                      type: string
+                      description: base64url, 16 byte
+                descrizione:
+                  type: string
+                  maxLength: 100
+                  example: iPhone
+      responses:
+        '201':
+          description: Iscritto
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+        '400':
+          $ref: '#/components/responses/RichiestaNonValida'
+        '401':
+          $ref: '#/components/responses/NonAutenticato'
+    delete:
+      tags: [Notifiche]
+      summary: Toglie questo dispositivo (Esci)
+      description: Risponde `204` anche se l'endpoint non era iscritto, o non per questo account.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [endpoint]
+              properties:
+                endpoint:
+                  type: string
+      responses:
+        '204':
+          description: Fatto
+        '401':
+          $ref: '#/components/responses/NonAutenticato'
+
+  /api/push/iscrizioni/{id}:
+    delete:
+      tags: [Notifiche]
+      summary: Toglie un proprio dispositivo
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Tolto
+        '401':
+          $ref: '#/components/responses/NonAutenticato'
+        '404':
+          $ref: '#/components/responses/NonTrovato'
+
+  /api/push/prova:
+    post:
+      tags: [Notifiche]
+      summary: Notifica di prova a un proprio dispositivo
+      description: |
+        Manda al dispositivo con questo endpoint una notifica di prova con un `codice`,
+        che il service worker riporta alla pagina: così la card sa che è arrivata.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [endpoint]
+              properties:
+                endpoint:
+                  type: string
+      responses:
+        '200':
+          description: Il servizio push l'ha accettata
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [esito, codice]
+                properties:
+                  esito:
+                    type: string
+                    enum: [accettata]
+                  codice:
+                    type: string
+        '400':
+          $ref: '#/components/responses/RichiestaNonValida'
+        '401':
+          $ref: '#/components/responses/NonAutenticato'
+        '404':
+          $ref: '#/components/responses/NonTrovato'
+        '409':
+          description: Notifiche non disponibili (vedi `/api/push/chiave`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errore'
+        '502':
+          description: |
+            Il servizio push ha rifiutato o non ha risposto; con 404/410 il dispositivo
+            non esiste più e viene tolto.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errore'
+
+  /api/preferenze:
+    get:
+      tags: [Notifiche]
+      summary: Come ricevere le ricevute
+      description: Sulla scheda socio collegata a chi chiama.
+      responses:
+        '200':
+          description: Le preferenze
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Preferenze'
+        '401':
+          $ref: '#/components/responses/NonAutenticato'
+        '409':
+          description: Nessuna scheda socio collegata a questo account.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errore'
+    patch:
+      tags: [Notifiche]
+      summary: Cambia come ricevere le ricevute
+      description: |
+        `push` si salva solo se l'account ha almeno un dispositivo iscritto. Che l'app
+        sia installata lo controlla il frontend, che offre la scelta solo lì.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [invio_ricevute]
+              properties:
+                invio_ricevute:
+                  type: string
+                  enum: [email, push]
+      responses:
+        '200':
+          description: Le preferenze aggiornate
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Preferenze'
+        '400':
+          $ref: '#/components/responses/RichiestaNonValida'
+        '401':
+          $ref: '#/components/responses/NonAutenticato'
+        '409':
+          description: |
+            Nessuna scheda socio collegata, oppure `push` senza dispositivi iscritti
+            ("Attiva prima le notifiche su questo dispositivo").
           content:
             application/json:
               schema:
@@ -2705,29 +2961,78 @@ components:
     InviaEmail:
       type: boolean
       description: |
-        "Crea e invia" (spec 017, modulo ricevute): `true` manda la ricevuta per email
-        dopo l'emissione. Vale solo il valore esatto `true`.
+        "Crea e invia" (spec 017, modulo ricevute): `true` manda la ricevuta dopo
+        l'emissione, col canale scelto dal socio (spec 019): come notifica nell'app, o
+        per email. Vale solo il valore esatto `true`.
 
     EsitoInvio:
       type: object
-      required: [esito, destinatario, inviato_il, errore]
-      description: Un tentativo di invio per email di una ricevuta (spec 017).
+      required: [canale, esito, destinatario, inviato_il, errore, dispositivi]
+      description: Un tentativo di invio di una ricevuta (spec 017; canale della spec 019).
       properties:
+        canale:
+          type: string
+          enum: [email, push]
         esito:
           type: string
           enum: [inviato, errore]
         destinatario:
           type: string
+          description: L'indirizzo email, o `app` per una notifica.
         inviato_il:
           type: string
           format: date-time
         errore:
           type: [string, 'null']
           description: Il motivo, ripulito da dati sensibili, quando `esito` è `errore`.
+        dispositivi:
+          type: [integer, 'null']
+          description: Per una notifica, i dispositivi che l'hanno accettata; `null` per email.
+
+    InfoInvio:
+      type: object
+      required: [possibile, indirizzo, email]
+      description: |
+        Cosa offrire nel passo di conferma (spec 019, R19), senza il canale: se la
+        ricevuta si può inviare (notifica attiva del socio o casella configurata), se
+        serve il campo dell'indirizzo (l'invio andrà per email), e l'email della scheda.
+      properties:
+        possibile:
+          type: boolean
+        indirizzo:
+          type: boolean
+        email:
+          type: [string, 'null']
+
+    Preferenze:
+      type: object
+      required: [invio_ricevute, email, dispositivi]
+      properties:
+        invio_ricevute:
+          type: string
+          enum: [email, push]
+        email:
+          type: [string, 'null']
+          description: L'email della scheda, a cui arrivano le ricevute col canale email.
+        dispositivi:
+          type: array
+          description: I dispositivi dell'account con le notifiche attive, senza endpoint né chiavi.
+          items:
+            type: object
+            required: [id, descrizione, created_at]
+            properties:
+              id:
+                type: string
+                format: uuid
+              descrizione:
+                type: [string, 'null']
+              created_at:
+                type: string
+                format: date-time
 
     AnteprimaDocumento:
       type: object
-      required: [pdf_base64, numero_provvisorio, anno, importo, importo_lettere, nome_file]
+      required: [pdf_base64, numero_provvisorio, anno, importo, importo_lettere, nome_file, invio]
       properties:
         pdf_base64:
           type: string
@@ -2748,6 +3053,8 @@ components:
           type: string
           description: Nome proposto per il download, nella forma ricevuta_<anno>_<numero>.pdf.
           example: ricevuta_2026_41.pdf
+        invio:
+          $ref: '#/components/schemas/InfoInvio'
 
     DocumentoEmesso:
       type: object
@@ -2826,27 +3133,21 @@ components:
         cognome:
           type: [string, 'null']
         ultimo_invio:
-          description: L'ultimo tentativo di invio per email (spec 017), `null` se mai inviata.
+          description: L'ultimo tentativo di invio (spec 017, 019), `null` se mai inviata.
           oneOf:
-            - type: object
-              required: [inviato_il, destinatario, esito, errore]
-              properties:
-                inviato_il:
-                  type: string
-                  format: date-time
-                destinatario:
-                  type: string
-                esito:
-                  type: string
-                  enum: [inviato, errore]
-                errore:
-                  type: [string, 'null']
+            - $ref: '#/components/schemas/EsitoInvio'
             - type: 'null'
         email_proposta:
           type: [string, 'null']
           description: |
-            L'indirizzo che il reinvio propone: l'email attuale del socio, o per una
-            ricevuta libera l'ultimo destinatario usato.
+            L'indirizzo che il reinvio per email propone: l'email attuale del socio, o per
+            una ricevuta libera l'ultimo destinatario usato.
+        canale_invio:
+          type: string
+          enum: [email, push]
+          description: |
+            Il canale che un invio senza `canale` userebbe adesso (spec 019): `push` per un
+            socio che ha scelto la notifica e ha un account collegato.
 
     PaginaDocumenti:
       type: object

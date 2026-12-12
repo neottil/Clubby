@@ -494,21 +494,33 @@ export interface Documento {
   /** Dalla JOIN con socio: il nome ATTUALE. Null per le ricevute libere. */
   nome: string | null;
   cognome: string | null;
-  /** L'ultimo tentativo di invio per email (spec 017); null se mai inviata. */
+  /** L'ultimo tentativo di invio (spec 017, 019); null se mai inviata. */
   ultimo_invio: UltimoInvio | null;
   /**
-   * L'indirizzo a cui andrebbe un invio senza destinatario: l'email attuale
-   * del socio, o per una libera l'ultimo usato. Null se non ce n'è uno.
+   * L'indirizzo a cui andrebbe un invio per email senza destinatario: l'email
+   * attuale del socio, o per una libera l'ultimo usato. Null se non ce n'è uno.
    */
   email_proposta: string | null;
+  /**
+   * Come partirebbe adesso un invio (spec 019): `push` se il socio ha scelto
+   * la notifica nell'app. Serve solo a non chiedere un indirizzo dove non
+   * serve: all'admin il canale non si mostra.
+   */
+  canale_invio: CanaleInvio;
 }
 
-/** Un tentativo di invio di una ricevuta per email (spec 017). */
+export type CanaleInvio = 'email' | 'push';
+
+/** Un tentativo di invio di una ricevuta (spec 017; canale della 019). */
 export interface UltimoInvio {
   inviato_il: string;
+  /** L'indirizzo email, o "app" per una notifica. */
   destinatario: string;
   esito: 'inviato' | 'errore';
   errore: string | null;
+  canale: CanaleInvio;
+  /** Per una notifica: i dispositivi che l'hanno accettata. */
+  dispositivi: number | null;
 }
 
 /** Esito di un invio: quello di POST /invio, o quello di "Crea e invia". */
@@ -538,7 +550,8 @@ export interface EmissioneLibera {
 
 /**
  * "Crea e invia" (spec 017): `invia_email` manda la ricevuta subito dopo
- * l'emissione, a `email` o, per un socio, all'email della sua scheda.
+ * l'emissione, come il socio ha scelto (spec 019): come notifica nell'app, o
+ * per email a `email` o all'email della sua scheda.
  */
 export interface OpzioniInvio {
   invia_email?: boolean;
@@ -555,6 +568,18 @@ export interface AnteprimaDocumento {
   importo: number;
   importo_lettere: string;
   nome_file: string;
+  /**
+   * Cosa offrire nel passo di conferma (spec 019, R19): Crea e invia solo se
+   * `possibile`, il campo Invia a solo se `indirizzo` (l'invio andrà per
+   * email), precompilato con `email`. Il canale non c'è: all'admin non serve.
+   */
+  invio: InfoInvio;
+}
+
+export interface InfoInvio {
+  possibile: boolean;
+  indirizzo: boolean;
+  email: string | null;
 }
 
 export interface DocumentoEmesso {
@@ -612,6 +637,21 @@ export interface Impostazioni {
   ricevuta_intestazione: string;
   /** Piè di pagina delle ricevute, tipicamente la clausola sul bollo. */
   ricevuta_pie_pagina: string;
+}
+
+/** Un dispositivo con le notifiche attive (spec 019): senza endpoint né chiavi. */
+export interface DispositivoPush {
+  id: string;
+  descrizione: string | null;
+  created_at: string;
+}
+
+/** Le preferenze di chi usa l'app sulla propria scheda (spec 019). */
+export interface Preferenze {
+  invio_ricevute: CanaleInvio;
+  /** L'email della scheda: lì arrivano le ricevute col canale email. */
+  email: string | null;
+  dispositivi: DispositivoPush[];
 }
 
 /** Sicurezza della connessione al server di posta. */
@@ -755,10 +795,15 @@ export function createApiClient(token: string | null) {
     // visto in anteprima.
     emettiDocumento: (body: EmissioneInput) =>
       request<DocumentoEmesso>('/api/documenti', { method: 'POST', body: JSON.stringify(body) }, token),
-    // Invio per email (spec 017). Senza destinatario: l'email del socio, o
-    // per una libera l'ultimo indirizzo usato.
-    inviaDocumento: (id: string, destinatario?: string) =>
-      request<EsitoInvio>(`/api/documenti/${id}/invio`, { method: 'POST', body: JSON.stringify(destinatario ? { destinatario } : {}) }, token),
+    // Invio (spec 017, 019): il canale lo decide la scelta del socio. Per
+    // email, senza destinatario: l'email del socio, o per una libera l'ultimo
+    // indirizzo usato. `perEmail` è la scelta dell'admin dopo una notifica non
+    // consegnata (S3): manda per email questa volta, la preferenza resta.
+    inviaDocumento: (id: string, destinatario?: string, perEmail = false) =>
+      request<EsitoInvio>(`/api/documenti/${id}/invio`, {
+        method: 'POST',
+        body: JSON.stringify({ ...(destinatario ? { destinatario } : {}), ...(perEmail ? { canale: 'email' } : {}) }),
+      }, token),
     /**
      * Scarica il PDF conservato di una ricevuta.
      *
@@ -776,6 +821,23 @@ export function createApiClient(token: string | null) {
           : 'Ricevuta non disponibile');
       }
       return res.blob();
+    },
+
+    /**
+     * Come getDocumentoPdf, con il nome del file dall'header della risposta
+     * (spec 019, apertura dalla notifica: qui anno e numero non si sanno).
+     */
+    getDocumentoPdfConNome: async (id: string): Promise<{ blob: Blob; nomeFile: string }> => {
+      const res = await fetch(`${config.apiBaseUrl}/api/documenti/${id}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) {
+        throw new ApiError(res.status, res.status === 403
+          ? 'Questa ricevuta non è intestata a te'
+          : 'Ricevuta non disponibile');
+      }
+      const nome = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1];
+      return { blob: await res.blob(), nomeFile: nome ?? 'ricevuta.pdf' };
     },
 
     // Tesseramenti (solo admin)
@@ -838,6 +900,21 @@ export function createApiClient(token: string | null) {
     // all'interessato, non viene inviata per email e non è più recuperabile.
     resetPassword:  (body: { utente_id: string }) =>
       request<{ password_temporanea: string }>('/api/admin/reset-password', { method: 'POST', body: JSON.stringify(body) }, token),
+
+    // Notifiche push e preferenze del socio (spec 019): ogni ruolo, sul
+    // proprio account; le preferenze solo con una scheda collegata (409).
+    getChiavePush: () => request<{ chiave: string }>('/api/push/chiave', {}, token),
+    iscriviDispositivo: (body: { endpoint: string; keys: { p256dh: string; auth: string }; descrizione: string }) =>
+      request<{ id: string }>('/api/push/iscrizioni', { method: 'POST', body: JSON.stringify(body) }, token),
+    togliQuestoDispositivo: (endpoint: string) =>
+      request<void>('/api/push/iscrizioni', { method: 'DELETE', body: JSON.stringify({ endpoint }) }, token),
+    togliDispositivo: (id: string) =>
+      request<void>(`/api/push/iscrizioni/${id}`, { method: 'DELETE' }, token),
+    notificaDiProva: (endpoint: string) =>
+      request<{ esito: 'accettata'; codice: string }>('/api/push/prova', { method: 'POST', body: JSON.stringify({ endpoint }) }, token),
+    getPreferenze: () => request<Preferenze>('/api/preferenze', {}, token),
+    aggiornaPreferenze: (body: { invio_ricevute: CanaleInvio }) =>
+      request<Preferenze>('/api/preferenze', { method: 'PATCH', body: JSON.stringify(body) }, token),
 
     // Versione del backend in esecuzione (pagina Info)
     // Pubblica: funziona anche senza token (pagina Info prima dell'accesso).
