@@ -9,8 +9,10 @@ dipendenze.
 
 - **Frontend**: React 19 + Vite 7, React Router 7, TypeScript. Nessuna libreria
   di componenti né di stato: stili inline condivisi in `frontend/src/styles/ui.ts`.
-- **Backend**: Node 24 + TypeScript, **senza framework HTTP** — `node:http` e una
-  tabella di route in `backend/src/server.ts`. Dipendenze: `pg`, `jose`, `dotenv`.
+- **Backend**: Node 26 + TypeScript, **senza framework HTTP** — `node:http` e una
+  tabella di route in `backend/src/server.ts`. Dipendenze: `pg`, `jose`, `dotenv`,
+  `pdfkit` (ricevute), `nodemailer` (invio delle ricevute, solo in
+  `service/email/invio.ts`).
 - **Authorizer**: servizio separato per credenziali e token (JWT firmati RSA,
   JWKS pubblico). Ha un **database proprio**: il backend non vede le password.
 - **Database**: PostgreSQL 18, due database distinti (`clubby`, `clubby_auth`).
@@ -228,7 +230,7 @@ clubby/
 
 | Command | Descrizione |
 |---------|-------------|
-| `npm run install:all` | Installa le dipendenze dei tre moduli e della suite (`tests/`) |
+| `npm run install:all` | Installa le dipendenze della radice, dei tre moduli e della suite (`tests/`) |
 | `npm run dev` | Avvia backend, authorizer e frontend insieme |
 | `npm run dev:backend` | Solo backend (porta 3000) |
 | `npm run dev:authorizer` | Solo authorizer (porta 3001) |
@@ -267,10 +269,17 @@ Backend (`/api`, tutte autenticate con `Authorization: Bearer <jwt>`, tranne `/a
 | `/api/tesseramenti/:socioId` | GET | Storico dei rinnovi, con numero di tessera e stato: admin **o il socio stesso** *(modulo tesseramento)* |
 | `/api/tesseramenti/rinnovi/:id` | PATCH | Corregge il numero di tessera del tesseramento in corso (admin) *(modulo tesseramento)* |
 | `/api/documenti/voci` | GET | Voci ancora da documentare *(modulo ricevute)* |
-| `/api/documenti/anteprima` | POST | Anteprima della ricevuta, di un socio o libera, senza scrivere *(modulo ricevute)* |
+| `/api/documenti/anteprima` | POST | Anteprima della ricevuta, di un socio o libera, senza scrivere; `invio: { possibile, indirizzo, email }` dice se offrire Crea e invia e se chiedere l'indirizzo, senza il canale *(modulo ricevute)* |
 | `/api/documenti` | GET/POST | Ricevute emesse / emissione, di un socio (`socio_id` + `voci`) o libera (`intestatario` + `righe`) *(modulo ricevute)* |
 | `/api/documenti/:id` | GET | Scarica il PDF: admin o socio intestatario; le libere solo admin *(modulo ricevute)* |
-| `/api/impostazioni` | GET/PATCH | Quota di tesseramento, percentuale di ricarica, testi delle ricevute (admin) |
+| `/api/documenti/:id/invio` | POST | Invia (o reinvia) la ricevuta col canale scelto dal socio: notifica ai suoi dispositivi o email; corpo facoltativo `{ destinatario, canale: "email" }` (`canale` = per email questa volta, dopo una notifica non consegnata) *(modulo ricevute)* |
+| `/api/impostazioni` | GET/PATCH | Quota di tesseramento, percentuale di ricarica, testi delle ricevute, casella email delle ricevute (admin; la password si scrive e non si legge) |
+| `/api/impostazioni/email-prova` | POST | Email di prova dalla casella salvata, `{ destinatario }` *(modulo ricevute)* |
+| `/api/push/chiave` | GET | Chiave pubblica VAPID del club, generata al primo uso; 409 senza `SECRETS_ENCRYPTION_KEY` (ogni ruolo) *(modulo ricevute)* |
+| `/api/push/iscrizioni` | POST/DELETE | Iscrive questo dispositivo alle notifiche `{ endpoint, keys, descrizione }` / lo toglie `{ endpoint }` (ogni ruolo, sul proprio account) *(modulo ricevute)* |
+| `/api/push/iscrizioni/:id` | DELETE | Toglie un proprio dispositivo; 404 se è di un altro account *(modulo ricevute)* |
+| `/api/push/prova` | POST | Notifica di prova a un proprio dispositivo `{ endpoint }` → `{ esito, codice }`, 502 se il servizio push rifiuta *(modulo ricevute)* |
+| `/api/preferenze` | GET/PATCH | Come ricevere le ricevute, `invio_ricevute: "email" \| "push"`, con email della scheda e dispositivi; 409 senza scheda collegata o per push senza dispositivi *(modulo ricevute)* |
 | `/api/anni` | GET | Anni dal primo con dati a quello in corso, con lo stato di chiusura (ogni ruolo) |
 | `/api/anni/:anno/verifica-chiusura` | GET | Ciò che impedisce di chiudere l'anno (admin) |
 | `/api/anni/:anno/chiusura` | POST | Chiude un anno passato, definitivamente; poi le scritture datate in quell'anno rispondono 409 (admin) |
@@ -327,7 +336,7 @@ Attivi **solo** con il valore esatto `true`, per ambiente:
 | Variabile | Effetto |
 |---|---|
 | `ENABLE_MODULE_TESSERAMENTO` | Pagina Tesseramenti e route `/api/tesseramenti` |
-| `ENABLE_MODULE_RICEVUTE` | Pagina Ricevute e route `/api/documenti` |
+| `ENABLE_MODULE_RICEVUTE` | Pagina Ricevute, route `/api/documenti`, card *Invio email* e `/api/impostazioni/email-prova`; notifiche push e preferenze del socio (`/api/push/*`, `/api/preferenze`, card *Le tue ricevute*, rotta `/ricevuta/:id`) |
 | `RECHARGE_MODE` | `free` (predefinito), `percentage`, `map` |
 
 Una route di un modulo spento risponde **404, non 403**: un 403 direbbe a chi
@@ -438,6 +447,13 @@ mano, niente database di sviluppo.
   `TEST_IMMAGINE_BACKEND` e `TEST_IMMAGINE_AUTHORIZER`: i servizi partono dalle
   immagini della run, e le migrazioni dell'app dall'immagine del backend.
   **Blocca i deploy**, non le build.
+- **Posta**: `avvia.ts` avvia anche un Mailpit (stessa immagine di
+  `docker-compose.yml`). I test dell'invio usano `casellaDiProva()` di
+  `ambiente.ts` e leggono quello che è arrivato con `posta.ts`, sempre su
+  indirizzi unici del file (`indirizzo()`), perché la casella è condivisa fra
+  i file che girano in parallelo. Il backend di test ha
+  `EMAIL_CONSENTI_SENZA_TLS=true` e una `SECRETS_ENCRYPTION_KEY` generata a ogni
+  esecuzione.
 - Se un file fallisce, la suite stampa le ultime righe di log dei suoi servizi.
 
 ### Chiudere quello che si è aperto
@@ -455,7 +471,7 @@ riprende in mano la macchina deve ritrovarla com'era.
   incontri, ricariche, tesseramenti, ricevute) vanno rimossi. La suite non
   tocca il database di sviluppo: i suoi dati spariscono con il suo container.
 - **Impostazioni**: quelle scritte per provare (quota, percentuale,
-  intestazione e piè di pagina delle ricevute) sono **una riga sola per club**,
+  intestazione e piè di pagina delle ricevute, casella email) sono **una riga sola per club**,
   non un dato riconoscibile dal suffisso `_test`: vanno rimesse com'erano.
 - **Quello che non si può togliere va detto.** Una ricevuta emessa non si
   annulla: se una prova ne ha prodotta una, lo si dichiara all'utente con

@@ -1,6 +1,6 @@
 {
   "name": "clubby-backend",
-  "version": "3.2.0",
+  "version": "3.4.0",
   "description": "Clubby API",
   "type": "module",
   "scripts": {
@@ -17,14 +17,17 @@
     "dotenv": "^16.4.7",
     "jose": "^5.9.6",
     "n2words": "^6.2.0",
+    "nodemailer": "^10.6.1",
     "pdfkit": "^0.20.2",
-    "pg": "^8.13.1"
+    "pg": "^8.13.1",
+    "web-push": "^4.0.0"
   },
   "devDependencies": {
     "@types/jest": "^30.0.0",
     "@types/node": "^24.0.0",
     "@types/pdfkit": "^0.17.6",
     "@types/pg": "^8.11.11",
+    "@types/web-push": "^3.6.4",
     "@typescript-eslint/eslint-plugin": "^8.51.0",
     "@typescript-eslint/parser": "^8.51.0",
     "eslint": "^10.14.0",
@@ -40,7 +43,7 @@
     "typescript": "^5.9.3"
   },
   "overrides": {
-    "minimatch": "^11.0.4",
-    "glob": "^14.0.3"
+    "minimatch": "11.0.10",
+    "glob": "14.0.6"
   }
 }

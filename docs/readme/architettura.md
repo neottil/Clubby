@@ -4,8 +4,8 @@
 Tre moduli applicativi, indipendenti fra loro e deployati separatamente:
 
 - **Frontend**: React 19 + Vite + TypeScript
-- **Backend** (`backend/`): Node.js 24, server HTTP nativo, i dati dell'associazione
-- **Authorizer** (`authorizer/`): Node.js 24, autenticazione — account, ruoli, token
+- **Backend** (`backend/`): Node.js 26, server HTTP nativo, i dati dell'associazione
+- **Authorizer** (`authorizer/`): Node.js 26, autenticazione — account, ruoli, token
 - **Database**: PostgreSQL 16, un'istanza con due database separati e utenti distinti
 - **Deploy target**: Docker / Kubernetes su VPC privata
 
@@ -107,7 +107,15 @@ Le immagini Docker sono le stesse per tutti i club; ciò che li distingue arriva
 - il frontend legge all'avvio `/config.json`, generato dalle Variables dell'Environment: nome del club
   (`TENANT_NAME`), colori (`THEME_*`) e logo (`LOGO_FILE`, uno dei file in `branding/`,
   inclusi nell'immagine). Allo stesso modo nginx serve `/manifest.webmanifest`, con cui ogni club si
-  installa come app a sé, con il proprio nome e la propria icona (spec 012).
+  installa come app a sé, con il proprio nome e la propria icona (spec 012). Il service worker è uno
+  per tutti (`frontend/src/sw.ts`): per titolo e icona delle notifiche push (spec 019) il backend
+  usa `TENANT_NAME`, il service worker l'icona del manifest.
+
+Le **notifiche push** (spec 019) partono dal backend verso i servizi push dei browser (FCM per
+Chrome/Android, Apple, Mozilla, Microsoft), che le consegnano ai dispositivi. Il backend firma con una
+coppia di chiavi VAPID sua, generata al primo uso e salvata nel database (la privata cifrata con
+`SECRETS_ENCRYPTION_KEY`); accetta solo endpoint di quei servizi, per non diventare un modo di chiamare
+la rete interna. Nessun servizio esterno a pagamento e nessuna chiave da configurare a mano.
 
 Attività, costi e istruttori **non** sono variabili d'ambiente: sono dati del tenant, gestiti dal
 pagina Impostazioni della sua istanza. Cambiarli non richiede una nuova build del frontend, e le

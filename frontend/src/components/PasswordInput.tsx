@@ -15,9 +15,10 @@ interface PasswordInputProps {
   autoComplete: 'new-password' | 'current-password';
   style?: React.CSSProperties;
   id?: string;
+  placeholder?: string;
 }
 
-export default function PasswordInput({ value, onChange, autoComplete, style, id }: PasswordInputProps) {
+export default function PasswordInput({ value, onChange, autoComplete, style, id, placeholder }: PasswordInputProps) {
   const [mostra, setMostra] = useState(false);
   const etichetta = mostra ? 'Nascondi la password' : 'Mostra la password';
 
@@ -32,6 +33,7 @@ export default function PasswordInput({ value, onChange, autoComplete, style, id
         value={value}
         onChange={e => onChange(e.target.value)}
         autoComplete={autoComplete}
+        placeholder={placeholder}
       />
       {/* type='button': dentro un <form> il default sarebbe 'submit', e
           mostrare la password invierebbe il modulo. */}

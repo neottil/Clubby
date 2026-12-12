@@ -1,5 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
+import { useAuth } from '../auth/AuthContext';
+import { createApiClient } from '../api/client';
+import { controllaAllApertura } from '../utils/notifiche';
 import { config } from '../config';
 import { theme } from '../theme';
 import { inAppInstallata, nascondiIstruzioniIos, suSafariIos, useIstruzioniIosRichieste } from '../utils/installazione';
@@ -28,6 +31,9 @@ function avvisoIosChiuso(): boolean {
  * - **come installare su iPhone**: Safari non ha un pulsante da offrire, si può
  *   solo spiegare dove toccare. Chiuso una volta, non torna da solo: lo riapre
  *   la voce "Installa l'app" del menu (Layout).
+ *
+ * - **notifiche spente** (spec 019, R25): chi ha scelto di ricevere le
+ *   ricevute come notifica ma su questo dispositivo ha tolto il permesso.
  *
  * Montato una volta sola in App.tsx, fuori dalle rotte: è anche il punto in
  * cui si registra il service worker.
@@ -85,9 +91,11 @@ export default function AvvisiApp() {
     }
   };
 
+  const notificheSpente = useNotificheSpente();
+
   return (
     <>
-      {(versioneNuova || !online) && (
+      {(versioneNuova || !online || notificheSpente) && (
         <div style={styles.barraAlta}>
           {versioneNuova && (
             <div role='status' style={{ ...styles.barra, ...styles.barraAggiornamento }}>
@@ -100,6 +108,15 @@ export default function AvvisiApp() {
           {!online && (
             <div role='status' style={{ ...styles.barra, ...styles.barraOffline }}>
               <span style={styles.testo}>Sei offline: finché non torna la connessione i dati non si aggiornano e le modifiche non si salvano.</span>
+            </div>
+          )}
+          {notificheSpente && (
+            <div role='status' style={{ ...styles.barra, ...styles.barraOffline }}>
+              <span style={styles.testo}>
+                Le notifiche sono spente su questo dispositivo: le ricevute non ti arrivano qui.
+              </span>
+              {/* Un link vero e non il router: questi avvisi stanno fuori dalle rotte. */}
+              <a href='/impostazioni' style={{ ...styles.bottoneAggiorna, textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}>Riattivale</a>
             </div>
           )}
         </div>
@@ -121,6 +138,35 @@ export default function AvvisiApp() {
       )}
     </>
   );
+}
+
+/**
+ * All'apertura dell'app installata, per chi ha scelto le ricevute come
+ * notifica (spec 019, R25): se il permesso di questo dispositivo è stato
+ * revocato lo dice; altrimenti rinnova da sola l'iscrizione, che il browser
+ * può aver cambiato o che Esci ha tolto (R27). Una volta per accesso.
+ */
+function useNotificheSpente(): boolean {
+  const { user, token, socioCollegato } = useAuth();
+  const [spente, setSpente] = useState(false);
+  const controllato = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!user || !token || socioCollegato !== true || !config.moduli.ricevute || !inAppInstallata()) {
+      if (!user) { controllato.current = null; setSpente(false); }
+      return;
+    }
+    if (controllato.current === user.sub) return;
+    controllato.current = user.sub;
+    const api = createApiClient(token);
+    api.getPreferenze()
+      .then(p => (p.invio_ricevute === 'push' ? controllaAllApertura(api) : 'non-applicabile'))
+      .then(esito => setSpente(esito === 'permesso-revocato'))
+      // Offline o backend irraggiungibile: niente avviso, si riprova al prossimo accesso.
+      .catch(() => {});
+  }, [user, token, socioCollegato]);
+
+  return spente;
 }
 
 /** L'icona di Condividi di Safari: un quadrato con una freccia verso l'alto. */

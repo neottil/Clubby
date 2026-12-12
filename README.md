@@ -7,8 +7,8 @@ Tre moduli indipendenti, deployati separatamente:
 
 - **Frontend** — React 19 + Vite + TypeScript, installabile come app (PWA) sulla schermata Home di
   Android e iPhone: niente store, si aggiorna con il deploy (vedi [Funzionalità](docs/readme/funzionalita.md))
-- **Backend** (`backend/`) — Node.js 24, server HTTP nativo, i dati dell'associazione
-- **Authorizer** (`authorizer/`) — Node.js 24, account, ruoli e token
+- **Backend** (`backend/`) — Node.js 26, server HTTP nativo, i dati dell'associazione
+- **Authorizer** (`authorizer/`) — Node.js 26, account, ruoli e token
 - **Database** — PostgreSQL, un'istanza con due database separati e utenti distinti
 
 L'authorizer è l'unico a conoscere le credenziali: ha un proprio database con un
@@ -19,7 +19,7 @@ emetterne di propri.
 
 ## Avvio rapido
 
-Servono Docker, Node.js 24+, npm e `openssl`.
+Servono Docker, Node.js 26, npm e `openssl`.
 
 ```bash
 docker compose up -d
@@ -36,6 +36,9 @@ npm run install:all
 ```bash
 npm run dev
 ```
+
+`docker compose up -d` avvia anche Mailpit, una casella finta per provare l'invio
+delle ricevute per email: la posta arrivata si vede su http://localhost:8025.
 
 Poi http://localhost:5173, con le credenziali scelte da `init-local.sh`. Al primo
 accesso l'applicazione chiede di sostituire la password.
@@ -75,7 +78,7 @@ Le scorciatoie usate più spesso:
 
 | Comando | Cosa fa |
 |---|---|
-| `npm run install:all` | Installa le dipendenze dei tre moduli |
+| `npm run install:all` | Installa le dipendenze della radice, dei tre moduli e della suite di test |
 | `npm run dev` | Avvia backend, authorizer e frontend insieme |
 | `npm run db:migra` | Applica le migrazioni pendenti ai due database |
 | `npm run test:api` | Suite delle API (richiede i servizi avviati) |

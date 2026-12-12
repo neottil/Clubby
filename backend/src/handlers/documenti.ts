@@ -28,6 +28,12 @@ import {
   getDocumentoConPdf,
   type EmissioneInput,
 } from '../service/documenti/documenti.service.js';
+import {
+  inviaRicevuta,
+  inviaDopoEmissione,
+  pianoPerEmissione,
+  invioPossibile,
+} from '../service/documenti/invio.service.js';
 import { getSocioByViewerId } from '../service/soci.service.js';
 import { corpoJson } from '../util/corpo.js';
 import { intParam } from '../util/paginazione.js';
@@ -166,10 +172,30 @@ export const handler = async (
     }
 
     // -----------------------------------------------------------
+    // POST /api/documenti/:id/invio — manda la ricevuta (spec 017, 019)
+    //
+    // Body: { destinatario?, canale? }. Il canale lo decide la scelta del
+    // socio: notifica ai suoi dispositivi o email. `canale: "email"` è la
+    // scelta dell'admin dopo una notifica non consegnata (spec 019, S3).
+    // Per email, senza destinatario, l'email della scheda socio o, per una
+    // libera, l'ultimo indirizzo usato. 409 se la casella non è pronta, 502
+    // se il server di posta o i servizi push rifiutano (e il tentativo resta
+    // registrato).
+    // -----------------------------------------------------------
+    if (metodo === 'POST' && id && percorso.endsWith('/invio')) {
+      const body = corpoJson(event);
+      return ok(await inviaRicevuta(id, body.destinatario, auth.userId, body.canale));
+    }
+
+    // -----------------------------------------------------------
     // POST /api/documenti/anteprima — genera il PDF senza scrivere niente
     // -----------------------------------------------------------
     if (metodo === 'POST' && percorso.endsWith('/anteprima')) {
-      const anteprima = await anteprimaDocumento(leggiEmissione(corpoJson(event)));
+      const input = leggiEmissione(corpoJson(event));
+      const anteprima = await anteprimaDocumento(input);
+      // Se offrire "Crea e invia" e se chiedere l'indirizzo (spec 019, R19):
+      // senza il canale, che all'admin non serve.
+      const invio = await invioPossibile('socioId' in input ? input.socioId : null);
       // JSON e non il PDF grezzo: all'anteprima servono anche il numero
       // provvisorio e l'importo in lettere, che il frontend mostra accanto
       // al documento prima della conferma.
@@ -180,6 +206,7 @@ export const handler = async (
         importo: anteprima.importo,
         importo_lettere: anteprima.importoLettere,
         nome_file: anteprima.nomeFile,
+        invio,
       });
     }
 
@@ -208,12 +235,23 @@ export const handler = async (
     // -----------------------------------------------------------
     // POST /api/documenti — emissione definitiva
     // -----------------------------------------------------------
+    // Con `invia_email: true` ("Crea e invia", spec 017) la ricevuta parte
+    // subito dopo l'emissione: come notifica se è la scelta del socio (spec
+    // 019), altrimenti per email all'indirizzo `email` o a quello della
+    // scheda socio. L'indirizzo si risolve PRIMA di emettere: senza, 400 e
+    // nessuna ricevuta. Un invio non riuscito invece non tocca l'emissione,
+    // e torna come esito in `invio`.
     if (metodo === 'POST') {
-      const { documento, pdf } = await emettiDocumento(
-        leggiEmissione(corpoJson(event)),
-        auth.userId
-      );
+      const body = corpoJson(event);
+      const input = leggiEmissione(body);
+      const daInviare = body.invia_email === true;
+      const piano = daInviare
+        ? await pianoPerEmissione('socioId' in input ? input.socioId : null, body.email)
+        : null;
+      const { documento, pdf } = await emettiDocumento(input, auth.userId);
+      const invio = piano ? await inviaDopoEmissione(documento, pdf, piano, auth.userId) : null;
       return created({
+        invio,
         id: documento.id,
         anno: documento.anno,
         numero: documento.numero,

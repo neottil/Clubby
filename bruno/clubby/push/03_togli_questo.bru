@@ -1,0 +1,26 @@
+meta {
+  name: Togli questo dispositivo (Esci)
+  type: http
+  seq: 3
+}
+
+delete {
+  url: {{base_url}}/api/push/iscrizioni
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token_viewer}}
+}
+
+body:json {
+  {
+    "endpoint": "https://fcm.googleapis.com/fcm/send/esempio"
+  }
+}
+
+docs {
+  Usata da Esci. 204 anche se l'endpoint non era iscritto: Esci non deve
+  fallire.
+}

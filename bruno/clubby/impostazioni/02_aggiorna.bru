@@ -23,4 +23,15 @@ body:json {
 docs {
   Solo admin. quota_tesseramento (>= 0): la quota proposta a ogni rinnovo del
   tesseramento. I rinnovi già registrati mantengono la quota che avevano.
+
+  Casella delle ricevute (spec 017, modulo ricevute): gli stessi campi di
+  GET, più smtp_password, che si salva cifrata con SECRETS_ENCRYPTION_KEY. Omessa
+  resta com'è; "" o null la cancella. Senza SECRETS_ENCRYPTION_KEY salvarla dà 409.
+  "nessuna" come smtp_sicurezza solo con EMAIL_CONSENTI_SENZA_TLS=true.
+  Esempio:
+    { "smtp_host": "smtp.gmail.com", "smtp_porta": 587,
+      "smtp_sicurezza": "starttls", "smtp_utente": "segreteria@mioclub.it",
+      "smtp_password": "<password per le app>",
+      "email_mittente_nome": "ASD Il mio club",
+      "ricevuta_email_testo": "Buongiorno,\nin allegato la ricevuta." }
 }

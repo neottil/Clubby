@@ -15,5 +15,13 @@ auth:bearer {
 }
 
 docs {
-  Solo admin. Parametri dell'associazione: { quota_tesseramento }.
+  Solo admin. Parametri dell'associazione: quota di tesseramento, ricariche,
+  testi delle ricevute.
+
+  Con il modulo ricevute acceso, anche la casella delle ricevute (spec 017):
+    smtp_host, smtp_porta, smtp_sicurezza (starttls | ssl | nessuna),
+    smtp_utente, email_mittente_nome, email_mittente_indirizzo,
+    ricevuta_email_testo,
+    smtp_password_impostata (la password NON torna mai),
+    email_configurata, email_cifratura_disponibile, email_senza_tls_consentito
 }

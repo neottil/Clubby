@@ -1,0 +1,38 @@
+meta {
+  name: Iscrivi questo dispositivo
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{base_url}}/api/push/iscrizioni
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token_viewer}}
+}
+
+body:json {
+  {
+    "endpoint": "https://fcm.googleapis.com/fcm/send/esempio",
+    "keys": {
+      "p256dh": "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM",
+      "auth": "tBHItJI5svbpez7KI4CCXg"
+    },
+    "descrizione": "iPhone"
+  }
+}
+
+docs {
+  Salva l'iscrizione del browser (PushSubscription.toJSON()) per l'account
+  che chiama. Lo stesso endpoint aggiorna la riga (anche se era di un altro
+  account). Oltre 10 dispositivi il più vecchio sparisce.
+
+  L'endpoint deve essere https su un servizio push dei browser (FCM, Apple,
+  Mozilla, Microsoft): altrimenti 400, come per chiavi mancanti o malformate
+  (p256dh 65 byte, auth 16 byte, base64url).
+
+  Risposta 201: { id }
+}

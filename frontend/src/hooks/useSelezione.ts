@@ -30,6 +30,8 @@ export interface Selezione {
   /** Aggiunge o toglie in blocco gli id selezionabili attualmente a video. */
   invertiTutti: () => void;
   azzera: () => void;
+  /** Sostituisce la selezione con questi id (le ricevute da reinviare, spec 017). */
+  imposta: (ids: string[]) => void;
   /** Tutte le righe selezionabili a video sono scelte (e ce n'è almeno una). */
   tutte: boolean;
   /** Alcune sì e altre no: lo stato "indeterminato" della casella in testata. */
@@ -81,6 +83,7 @@ export function useSelezione(selezionabili: string[], chiave: string): Selezione
       return dopo;
     }),
     azzera: () => setScelti(new Set()),
+    imposta: ids => setScelti(new Set(ids)),
     tutte,
     parziale,
   };

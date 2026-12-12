@@ -1,0 +1,46 @@
+meta {
+  name: Invia ricevuta
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{base_url}}/api/documenti/{{documento_id}}/invio
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token_admin}}
+}
+
+body:json {
+  {
+    "destinatario": "socio@esempio.it"
+  }
+}
+
+docs {
+  Solo admin, modulo ricevute (spec 017, 019). Il canale lo decide la scelta
+  del socio: se ha scelto la notifica nell'app (e ha un account collegato) la
+  ricevuta va come notifica push a tutti i suoi dispositivi, e "destinatario"
+  è ignorato; altrimenti per email, con il PDF conservato in allegato e
+  oggetto "Ricevuta numero <n> del <gg/mm/aaaa>".
+
+  Corpo facoltativo { destinatario, canale }:
+  - destinatario: l'indirizzo per QUESTO invio per email, che non si salva
+    sulla scheda del socio. Senza: l'email della scheda socio, o per una
+    ricevuta libera l'ultimo indirizzo usato; se non c'è, 400.
+  - canale: solo "email", dopo una notifica non consegnata: manda per email
+    questa volta, senza cambiare la preferenza del socio.
+
+  Risposta 200:
+    { canale: "email" | "push", esito: "inviato", destinatario (o "app"),
+      inviato_il, errore: null, dispositivi (per la push, altrimenti null) }
+
+  409 se la casella non è pronta (non configurata, manca SECRETS_ENCRYPTION_KEY,
+  password da reinserire). 502 se il server di posta rifiuta o non risponde,
+  o se nessun dispositivo del socio accetta la notifica ("Notifica non
+  consegnata: ..."): il tentativo resta registrato come errore e compare in
+  ultimo_invio di GET /api/documenti.
+}

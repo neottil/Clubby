@@ -12,6 +12,8 @@ export interface Socio {
   data_iscrizione: string;
   id_viewer: string | null;
   note: string | null;
+  /** Come il socio vuole ricevere le ricevute (spec 019); default 'email'. */
+  invio_ricevute?: 'email' | 'push';
   created_at: string;
   updated_at: string;
   /** Solo nell'elenco paginato dell'admin, a modulo tesseramento attivo. */

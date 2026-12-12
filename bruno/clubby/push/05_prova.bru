@@ -1,0 +1,31 @@
+meta {
+  name: Notifica di prova
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{base_url}}/api/push/prova
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token_viewer}}
+}
+
+body:json {
+  {
+    "endpoint": "https://fcm.googleapis.com/fcm/send/esempio"
+  }
+}
+
+docs {
+  Manda una notifica di prova al proprio dispositivo con questo endpoint. Il
+  service worker riporta il "codice" alla pagina, che così sa che è arrivata.
+
+  Risposta 200: { esito: "accettata", codice }
+  404 se l'endpoint non è iscritto per questo account; 409 notifiche non
+  disponibili; 502 se il servizio push rifiuta (con 404/410 il dispositivo
+  viene tolto).
+}

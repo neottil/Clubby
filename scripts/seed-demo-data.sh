@@ -41,3 +41,6 @@ SEED_DIR="$SCRIPT_DIR/seed"
 # Dopo il riepilogo perché ne stampa uno suo: date assolute su due anni
 # passati, uno chiuso (spec 015).
 . "$SEED_DIR/09-storico-per-anno.sh"
+# La casella delle ricevute su Mailpit (spec 017): serve la chiave di
+# backend/.env e node, già cercato da 07.
+. "$SEED_DIR/10-casella-email.sh"

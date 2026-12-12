@@ -18,6 +18,8 @@ body:json {
   {
     "socio_id": "{{socio_id}}",
     "causale": "educazione cinofila",
+    "invia_email": false,
+    "email": "",
     "voci": [
       { "tipo": "ricarica", "id": "{{voce_id}}" }
     ]
@@ -29,7 +31,15 @@ docs {
   le voci al documento: tutto in un'unica transazione.
 
   Risposta 201:
-    { id, anno, numero, data_documento, importo, importo_lettere, nome_file, pdf_base64 }
+    { id, anno, numero, data_documento, importo, importo_lettere, nome_file, pdf_base64, invio }
+
+  "Crea e invia" (spec 017): con "invia_email": true la ricevuta parte subito
+  dopo l'emissione, col canale scelto dal socio (spec 019): come notifica ai
+  suoi dispositivi, oppure per email all'indirizzo "email" se c'è, altrimenti
+  a quello della scheda socio. Per email senza indirizzo: 400 PRIMA di
+  emettere. Un invio non riuscito non annulla niente: torna in invio come
+    { canale, esito: "errore", destinatario, inviato_il, errore, dispositivi }
+  Senza invia_email, invio è null.
 
   409 se una delle voci è stata documentata nel frattempo: l'importo non
   sarebbe più quello visto in anteprima, quindi non viene emesso niente.

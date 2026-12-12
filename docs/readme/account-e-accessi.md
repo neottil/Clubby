@@ -30,6 +30,12 @@ omonimi, secondi nomi e refusi.
 Il collegamento è `socio.id_viewer`, che contiene l'id dell'account (lo stesso valore del claim
 `sub` dei suoi token).
 
+Chi ha una scheda collegata, col modulo Ricevute acceso, trova nel menu **Impostazioni** con la sola
+card *Le tue ricevute* (spec 019): sceglie se ricevere le ricevute per email o come notifica nell'app.
+La scelta sta sulla scheda (`socio.invio_ricevute`); i dispositivi iscritti alle notifiche stanno
+invece sull'**account** (`push_iscrizione.id_viewer`): scollegando l'account dalla scheda, le ricevute
+di quel socio non vanno più ai suoi vecchi dispositivi.
+
 ## Cambiare l'email di un socio
 
 Non si può, finché è collegato: quella è l'email del suo account. La via è registrare un account
@@ -72,7 +78,8 @@ sessione sola per tutte le schede e le finestre aperte sul dispositivo: una la r
 
 ## Password dimenticata
 
-Non c'è recupero self-service: il progetto non ha un servizio di posta. Un admin azzera
+Non c'è recupero self-service: l'unica posta che il progetto manda sono le ricevute, dalla casella
+del club configurata in Impostazioni (spec 017), e solo se il modulo Ricevute è acceso. Un admin azzera
 la password dalla pagina Admin, ottiene una password temporanea da consegnare
 all'interessato, e questi la sostituisce al primo accesso.
 

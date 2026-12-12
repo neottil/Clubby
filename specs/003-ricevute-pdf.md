@@ -426,6 +426,10 @@ socio** nel filtro. Altrimenti resta disabilitato con un `title` che spiega il
 perché — "Scegli un socio: una ricevuta è intestata a una persona sola" — come
 già fa il pulsante del privilegio admin.
 
+> **Superato dalla [spec 017](017-invio-ricevute-email.md#implementazione)**: il
+> socio nel filtro non serve più, se le voci spuntate sono tutte di un solo
+> socio. Il pulsante resta spento senza voci o con voci di soci diversi.
+
 Al click si apre una `Modal` (il componente esiste) con il campo **causale**
 (libero, obbligatorio), il riepilogo di socio, numero di voci e importo, e il
 pulsante **Genera anteprima**.

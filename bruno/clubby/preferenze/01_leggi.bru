@@ -1,0 +1,23 @@
+meta {
+  name: Leggi preferenze
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{base_url}}/api/preferenze
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token_viewer}}
+}
+
+docs {
+  Risposta 200:
+    { invio_ricevute: "email" | "push", email (della scheda, o null),
+      dispositivi: [{ id, descrizione, created_at }] }
+  I dispositivi sono quelli dell'account, senza endpoint né chiavi.
+  409 "Nessuna scheda socio collegata a questo account".
+}

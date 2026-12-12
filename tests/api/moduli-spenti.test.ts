@@ -25,6 +25,18 @@ describe('Moduli spenti', () => {
     await tutte404(admin, rotteRicevute(socio.id));
   });
 
+  it('a modulo Ricevute spento le impostazioni non hanno la casella di posta', async () => {
+    // Spec 017, R1: i campi non si leggono e non si scrivono.
+    const admin = await creaAdmin();
+    const r = await api(admin, 'PATCH', '/api/impostazioni', { smtp_host: 'smtp.esempio.test', smtp_porta: 0 });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    for (const corpo of [r.body, (await api(admin, 'GET', '/api/impostazioni')).body]) {
+      for (const campo of ['smtp_host', 'smtp_password_impostata', 'email_configurata', 'ricevuta_email_testo']) {
+        assert.ok(!(campo in corpo), `${campo} presente a modulo spento`);
+      }
+    }
+  });
+
   it('a modulo Tesseramento spento le rotte dei tesseramenti rispondono 404', async () => {
     const admin = await creaAdmin();
     const socio = await creaSocio(admin, 'socio1');

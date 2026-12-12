@@ -1,0 +1,28 @@
+meta {
+  name: Aggiorna preferenze
+  type: http
+  seq: 2
+}
+
+patch {
+  url: {{base_url}}/api/preferenze
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token_viewer}}
+}
+
+body:json {
+  {
+    "invio_ricevute": "email"
+  }
+}
+
+docs {
+  { invio_ricevute: "email" | "push" }. "push" si salva solo con almeno un
+  dispositivo iscritto (altrimenti 409 "Attiva prima le notifiche su questo
+  dispositivo"); che l'app sia installata lo controlla il frontend.
+  400 per un valore diverso; 409 senza scheda collegata.
+}

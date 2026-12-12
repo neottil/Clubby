@@ -19,13 +19,17 @@
  * Accanto, la ricevuta libera (spec 013): per chi non è socio, con intestatario
  * e righe scritti a mano. Non passa dalle voci, ma finisce nella stessa
  * numerazione e nella stessa scheda delle ricevute emesse.
+ *
+ * Invio per email (spec 017): alla conferma "Crea e invia" o "Crea", poi una
+ * domanda se scaricare il PDF (che prima si scaricava da solo); da Ricevute
+ * emesse il reinvio di una ricevuta e l'invio di più ricevute insieme.
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import {
   createApiClient, DIMENSIONE_PAGINA,
-  type VoceDocumento, type Socio, type Documento, type AnteprimaDocumento,
+  type VoceDocumento, type Socio, type Documento, type AnteprimaDocumento, type DocumentoEmesso, type UltimoInvio,
 } from '../api/client';
 import SocioSelect from '../components/SocioSelect';
 import DateRangeFilter, { dataCompleta } from '../components/DateRangeFilter';
@@ -38,8 +42,14 @@ import Modal from '../components/Modal';
 import Tabs from '../components/Tabs';
 import ApriRicevuta from '../components/ApriRicevuta';
 import BottoneIcona from '../components/BottoneIcona';
-import { Plus, X } from 'lucide-react';
-import { nomeFileRicevuta, scaricaBlob, apriPdfBase64, pdfDaBase64 } from '../utils/ricevuta';
+import { Plus, Send, X } from 'lucide-react';
+import { apriPdfBase64 } from '../utils/ricevuta';
+import RicevutaEmessa from '../components/RicevutaEmessa';
+import { BottoneEmetti, CampoInvia } from '../components/SceltaInvio';
+import { useSceltaInvio } from '../hooks/useSceltaInvio';
+import { useEmailRicevute } from '../hooks/useEmailRicevute';
+import { ModaleInvio, ModaleInvioMultiplo, StatoInvio } from '../components/InvioRicevute';
+import { MOTIVO_EMAIL_NON_CONFIGURATA } from '../hooks/useEmailRicevute';
 import { euro, dataIso, oggiIso } from '../utils/formato';
 import { ui } from '../styles/ui';
 import { useSelezione } from '../hooks/useSelezione';
@@ -65,6 +75,9 @@ export default function RicevutePage() {
   const [dataA, setDataA]     = useState('');
 
   const [error, setError] = useState('');
+  // Se la casella delle ricevute è pronta: serve a Crea e invia e agli invii
+  // da Ricevute emesse, che senza restano visibili ma spenti (spec 017, S7).
+  const { configurata: emailConfigurata } = useEmailRicevute(api);
 
   useEffect(() => {
     api.getSoci().then(setSoci).catch(e => setError(messaggioErrore(e)));
@@ -110,17 +123,17 @@ export default function RicevutePage() {
             contenuto: (
               <SchedaVoci
                 api={api}
-                soci={soci}
                 socioId={socioId}
                 da={da}
                 a={a}
+                emailConfigurata={emailConfigurata}
               />
             ),
           },
           {
             id: 'emesse',
             etichetta: 'Ricevute emesse',
-            contenuto: <SchedaDocumenti api={api} socioId={socioId} da={da} a={a} />,
+            contenuto: <SchedaDocumenti api={api} socioId={socioId} da={da} a={a} emailConfigurata={emailConfigurata} />,
           },
         ]}
       />
@@ -136,13 +149,27 @@ type Api = ReturnType<typeof createApiClient>;
 
 interface SchedaVociProps {
   api: Api;
-  soci: Socio[];
   socioId: string;
   da?: string;
   a?: string;
+  emailConfigurata: boolean | null;
 }
 
-function SchedaVoci({ api, soci, socioId, da, a }: SchedaVociProps) {
+/** Il messaggio sopra l'elenco dopo un'emissione, con l'esito dell'invio. */
+function messaggioEmissione(tipo: string, emesso: DocumentoEmesso): string {
+  const base = `${tipo} n. ${emesso.numero}/${emesso.anno} emessa per ${euro(emesso.importo)}`;
+  if (!emesso.invio) return `${base}.`;
+  if (emesso.invio.canale === 'push') {
+    return emesso.invio.esito === 'inviato'
+      ? `${base} e inviata come notifica nell'app.`
+      : `${base}. Notifica non consegnata: puoi riprovarla o mandarla per email.`;
+  }
+  return emesso.invio.esito === 'inviato'
+    ? `${base} e inviata a ${emesso.invio.destinatario}.`
+    : `${base}. Invio per email non riuscito: puoi riprovare da Ricevute emesse.`;
+}
+
+function SchedaVoci({ api, socioId, da, a, emailConfigurata }: SchedaVociProps) {
   // Niente anno nelle richieste (spec 015, R7): qui serve tutto ciò che resta
   // da registrare, di qualsiasi anno. Le voci di un anno chiuso non si
   // scelgono, perché l'emissione risponderebbe 409.
@@ -167,6 +194,8 @@ function SchedaVoci({ api, soci, socioId, da, a }: SchedaVociProps) {
   const [anteprima, setAnteprima]       = useState<AnteprimaDocumento | null>(null);
   const [inCorso, setInCorso]           = useState(false);
   const [esito, setEsito]               = useState('');
+  // L'ultima ricevuta emessa, per il passo finale (esito e download).
+  const [emessa, setEmessa]             = useState<{ documento: DocumentoEmesso; tipo: string; email?: string } | null>(null);
 
   const richiestaCorrente = useRef(0);
 
@@ -228,14 +257,20 @@ function SchedaVoci({ api, soci, socioId, da, a }: SchedaVociProps) {
   );
   const selezione = useSelezione(selezionabili, JSON.stringify([socioId, da, a, mostraEmesse]));
 
-  const socioScelto = soci.find(s => s.id === socioId);
-  // Una ricevuta è intestata a UNA persona: senza un socio nel filtro non si
-  // saprebbe a chi. Il pulsante resta visibile ma spento, col perché nel title.
-  const motivoBlocco = !socioId
-    ? 'Scegli un socio nel filtro: una ricevuta è intestata a una persona sola'
-    : selezione.quanti === 0
-      ? 'Seleziona almeno una voce'
+  // Una ricevuta è intestata a UNA persona: il socio del filtro o, senza
+  // filtro, quello a cui appartengono tutte le voci spuntate. Con voci di soci
+  // diversi non si saprebbe a chi intestarla: il pulsante resta visibile ma
+  // spento, col perché nel title.
+  const vociSelezionate = voci.filter(v => selezione.contiene(chiaveVoce(v)));
+  const sociSelezionati = new Set(vociSelezionate.map(v => v.socio_id));
+  const socioEffettivo = socioId || (sociSelezionati.size === 1 ? vociSelezionate[0].socio_id : '');
+  const motivoBlocco = sociSelezionati.size === 0
+    ? 'Seleziona almeno una voce'
+    : sociSelezionati.size > 1
+      ? 'Le voci selezionate sono di soci diversi: una ricevuta è intestata a una persona sola'
       : '';
+
+  const sceltaInvio = useSceltaInvio(anteprima?.invio ?? null);
 
   const vociScelte = () => selezione.ids.map(chiave => {
     const [tipo, id] = chiave.split(':');
@@ -247,7 +282,7 @@ function SchedaVoci({ api, soci, socioId, da, a }: SchedaVociProps) {
     setErrore('');
     try {
       setAnteprima(await api.anteprimaDocumento({
-        socio_id: socioId,
+        socio_id: socioEffettivo,
         causale: causale.trim(),
         voci: vociScelte(),
       }));
@@ -263,16 +298,15 @@ function SchedaVoci({ api, soci, socioId, da, a }: SchedaVociProps) {
     setErrore('');
     try {
       const emesso = await api.emettiDocumento({
-        socio_id: socioId,
+        socio_id: socioEffettivo,
         causale: causale.trim(),
         voci: vociScelte(),
+        ...sceltaInvio.opzioni,
       });
-      // Il nome si ricalcola invece di usare emesso.nome_file: è lo stesso, ma
-      // così il download subito dopo l'emissione e quello dalle tabelle
-      // passano dall'unica funzione che decide come si chiama una ricevuta.
-      scaricaBlob(pdfDaBase64(emesso.pdf_base64), nomeFileRicevuta(emesso.anno, emesso.numero));
-      setEsito(`Ricevuta n. ${emesso.numero}/${emesso.anno} emessa per ${euro(emesso.importo)}.`);
+      // Niente download automatico (spec 017, R22): lo chiede il passo finale.
+      setEsito(messaggioEmissione('Ricevuta', emesso));
       chiudiModale();
+      setEmessa({ documento: emesso, tipo: 'Ricevuta', email: anteprima?.invio.email ?? '' });
       selezione.azzera();
       await load();
     } catch (e) {
@@ -289,6 +323,8 @@ function SchedaVoci({ api, soci, socioId, da, a }: SchedaVociProps) {
     setModaleAperta(false);
     setAnteprima(null);
     setCausale('');
+    // L'indirizzo scritto a mano vale per quella ricevuta sola: la prossima
+    // anteprima riparte da quello della scheda (useSceltaInvio).
   };
 
   return (
@@ -411,9 +447,7 @@ function SchedaVoci({ api, soci, socioId, da, a }: SchedaVociProps) {
                 <button style={styles.btnSecondario} onClick={() => setAnteprima(null)} disabled={inCorso}>
                   Indietro
                 </button>
-                <button style={styles.btn} onClick={conferma} disabled={inCorso}>
-                  {inCorso ? 'Emissione...' : 'Conferma ed emetti'}
-                </button>
+                <BottoneEmetti scelta={sceltaInvio} onConferma={conferma} inCorso={inCorso} />
               </>
             ) : (
               <>
@@ -430,7 +464,7 @@ function SchedaVoci({ api, soci, socioId, da, a }: SchedaVociProps) {
           }
         >
           <p style={styles.riepilogo}>
-            <strong>{socioScelto ? `${socioScelto.cognome} ${socioScelto.nome}` : ''}</strong>
+            <strong>{vociSelezionate[0] ? `${vociSelezionate[0].cognome} ${vociSelezionate[0].nome}` : ''}</strong>
             {' — '}
             {selezione.quanti} {selezione.quanti === 1 ? 'voce' : 'voci'}
           </p>
@@ -450,6 +484,7 @@ function SchedaVoci({ api, soci, socioId, da, a }: SchedaVociProps) {
                 Il numero è provvisorio: quello definitivo viene assegnato alla conferma.
                 Una ricevuta emessa non si annulla.
               </p>
+              <CampoInvia scelta={sceltaInvio} />
             </>
           ) : (
             <label style={styles.campo}>
@@ -471,7 +506,22 @@ function SchedaVoci({ api, soci, socioId, da, a }: SchedaVociProps) {
         <ModaleRicevutaLibera
           api={api}
           onChiudi={() => setLiberaAperta(false)}
-          onEmessa={messaggio => { setLiberaAperta(false); setEsito(messaggio); }}
+          onEmessa={documento => {
+            setLiberaAperta(false);
+            setEsito(`${messaggioEmissione('Ricevuta libera', documento)} La trovi in Ricevute emesse.`);
+            setEmessa({ documento, tipo: 'Ricevuta libera' });
+          }}
+        />
+      )}
+
+      {emessa && (
+        <RicevutaEmessa
+          emessa={emessa.documento}
+          tipo={emessa.tipo}
+          onChiudi={() => setEmessa(null)}
+          api={api}
+          emailConfigurata={emailConfigurata}
+          emailProposta={emessa.email}
         />
       )}
     </>
@@ -503,7 +553,7 @@ const MAX_RIGHE_LIBERE = 50;
 function ModaleRicevutaLibera({ api, onChiudi, onEmessa }: {
   api: Api;
   onChiudi: () => void;
-  onEmessa: (messaggio: string) => void;
+  onEmessa: (emessa: DocumentoEmesso) => void;
 }) {
   const oggi = oggiIso();
   // Le righe non propongono date di un anno chiuso (spec 015, R17).
@@ -520,6 +570,9 @@ function ModaleRicevutaLibera({ api, onChiudi, onEmessa }: {
   const [anteprima, setAnteprima]       = useState<AnteprimaDocumento | null>(null);
   const [inCorso, setInCorso]           = useState(false);
   const [errore, setErrore]             = useState('');
+  // Una libera non ha una scheda da cui prendere l'indirizzo: se si sceglie
+  // Crea e invia, lo si chiede (spec 017, S6). Va sempre per email.
+  const sceltaInvio = useSceltaInvio(anteprima?.invio ?? null);
 
   const aggiorna = (chiave: number, campo: keyof Omit<RigaForm, 'chiave'>, valore: string) => {
     setRighe(prev => prev.map(r => r.chiave === chiave ? { ...r, [campo]: valore } : r));
@@ -567,11 +620,7 @@ function ModaleRicevutaLibera({ api, onChiudi, onEmessa }: {
     setInCorso(true);
     setErrore('');
     try {
-      const emesso = await api.emettiDocumento(corpo());
-      scaricaBlob(pdfDaBase64(emesso.pdf_base64), nomeFileRicevuta(emesso.anno, emesso.numero));
-      onEmessa(
-        `Ricevuta libera n. ${emesso.numero}/${emesso.anno} emessa per ${euro(emesso.importo)}: la trovi in Ricevute emesse.`
-      );
+      onEmessa(await api.emettiDocumento({ ...corpo(), ...sceltaInvio.opzioni }));
     } catch (e) {
       setErrore(messaggioErrore(e));
       setAnteprima(null);
@@ -591,9 +640,7 @@ function ModaleRicevutaLibera({ api, onChiudi, onEmessa }: {
             <button style={styles.btnSecondario} onClick={() => setAnteprima(null)} disabled={inCorso}>
               Indietro
             </button>
-            <button style={styles.btn} onClick={conferma} disabled={inCorso}>
-              {inCorso ? 'Emissione...' : 'Conferma ed emetti'}
-            </button>
+            <BottoneEmetti scelta={sceltaInvio} onConferma={conferma} inCorso={inCorso} />
           </>
         ) : (
           <>
@@ -632,6 +679,7 @@ function ModaleRicevutaLibera({ api, onChiudi, onEmessa }: {
             Il numero è provvisorio: quello definitivo viene assegnato alla conferma.
             Una ricevuta emessa non si annulla.
           </p>
+          <CampoInvia scelta={sceltaInvio} />
         </>
       ) : (
         <div style={styles.formLibera}>
@@ -722,13 +770,19 @@ function ModaleRicevutaLibera({ api, onChiudi, onEmessa }: {
 // Scheda "Ricevute emesse"
 // =====================================================================
 
-function SchedaDocumenti({ api, socioId, da, a }: { api: Api; socioId: string; da?: string; a?: string }) {
+function SchedaDocumenti({ api, socioId, da, a, emailConfigurata }: {
+  api: Api; socioId: string; da?: string; a?: string; emailConfigurata: boolean | null;
+}) {
   const [documenti, setDocumenti]     = useState<Documento[]>([]);
   const [total, setTotal]             = useState(0);
   const [loading, setLoading]         = useState(true);
   const [caricato, setCaricato]       = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [errore, setErrore]           = useState('');
+
+  // Invio per email (spec 017): una ricevuta, o le selezionate.
+  const [daInviare, setDaInviare]     = useState<Documento | null>(null);
+  const [invioMultiplo, setInvioMultiplo] = useState(false);
 
   const richiestaCorrente = useRef(0);
 
@@ -777,9 +831,42 @@ function SchedaDocumenti({ api, socioId, da, a }: { api: Api; socioId: string; d
 
   const filtriAttivi = !!(socioId || da || a);
 
+  // Tutte le righe si selezionano: una già inviata si può reinviare, e
+  // l'invio multiplo dice prima quali sono e le esclude di default.
+  const ids = useMemo(() => documenti.map(d => d.id), [documenti]);
+  const selezione = useSelezione(ids, JSON.stringify([socioId, da, a]));
+  const selezionati = documenti.filter(d => selezione.contiene(d.id));
+
+  /** L'esito di un invio sulla riga, senza ricaricare l'elenco. */
+  const aggiornaInvio = (id: string, invio: UltimoInvio) => {
+    setDocumenti(prev => prev.map(d => d.id !== id ? d : {
+      ...d,
+      ultimo_invio: invio,
+      // Per una libera l'indirizzo proposto è l'ultimo usato.
+      email_proposta: d.socio_id || invio.canale !== 'email' ? d.email_proposta : invio.destinatario,
+    }));
+  };
+
+  const motivoInvio = emailConfigurata === false ? MOTIVO_EMAIL_NON_CONFIGURATA : '';
+  // Una ricevuta che andrà come notifica (spec 019) si invia anche senza casella.
+  const inviabile = (d: Documento) => d.canale_invio === 'push' || !!emailConfigurata;
+  const multiploSpento = selezione.quanti === 0 || !selezionati.some(inviabile);
+
   return (
     <>
       {errore && <Avviso tipo='errore' messaggio={errore} onChiudi={() => setErrore('')} />}
+
+      <div style={styles.barraEmissione}>
+        <span />
+        <button
+          style={{ ...styles.btn, ...(multiploSpento ? styles.btnSpento : {}) }}
+          onClick={() => setInvioMultiplo(true)}
+          disabled={multiploSpento}
+          title={selezione.quanti === 0 ? 'Seleziona le ricevute da inviare' : multiploSpento ? motivoInvio : undefined}
+        >
+          Invia selezionate ({selezione.quanti})
+        </button>
+      </div>
 
       {!caricato ? (
         <div style={styles.loading}>Caricamento...</div>
@@ -789,16 +876,35 @@ function SchedaDocumenti({ api, socioId, da, a }: { api: Api; socioId: string; d
             <table style={{ ...styles.table, opacity: loading ? 0.55 : 1 }} aria-busy={loading}>
               <thead>
                 <tr>
+                  <th style={{ ...styles.th, ...styles.thScelta }}>
+                    <input
+                      type='checkbox'
+                      checked={selezione.tutte}
+                      ref={el => { if (el) el.indeterminate = selezione.parziale; }}
+                      onChange={selezione.invertiTutti}
+                      disabled={ids.length === 0}
+                      aria-label='Seleziona tutte le ricevute caricate'
+                    />
+                  </th>
                   {/* "Intestatario" e non "Socio": con le ricevute libere
                       (spec 013) non tutti gli intestatari sono soci. */}
                   {['Ricevuta', 'Data', 'Intestatario', 'Causale', 'Importo'].map(h => (
                     <th key={h} style={h === 'Importo' ? { ...styles.th, textAlign: 'right' } : styles.th}>{h}</th>
                   ))}
+                  <th style={{ ...styles.th, ...styles.thDoc }}>Invio</th>
                 </tr>
               </thead>
               <tbody>
                 {documenti.map(d => (
                   <tr key={d.id} style={styles.tr}>
+                    <td style={{ ...styles.td, ...styles.tdScelta }}>
+                      <input
+                        type='checkbox'
+                        checked={selezione.contiene(d.id)}
+                        onChange={() => selezione.inverti(d.id)}
+                        aria-label={`Seleziona la ricevuta ${d.anno}_${d.numero} di ${d.intestatario}`}
+                      />
+                    </td>
                     {/* Il codice È il collegamento al PDF: una colonna in più
                         col solo scarica ripeterebbe lo stesso numero due volte
                         sulla stessa riga. */}
@@ -822,6 +928,17 @@ function SchedaDocumenti({ api, socioId, da, a }: { api: Api; socioId: string; d
                     </td>
                     <td style={styles.td}>{d.causale}</td>
                     <td style={{ ...styles.td, ...styles.importo }}>{euro(d.importo)}</td>
+                    {/* Lo stato dell'ultimo invio e il bottone per (re)inviare. */}
+                    <td style={{ ...styles.td, ...styles.tdDoc }}>
+                      <StatoInvio invio={d.ultimo_invio} />
+                      <BottoneIcona
+                        icona={Send}
+                        etichetta={`Invia la ricevuta ${d.anno}_${d.numero}`}
+                        title={inviabile(d) ? undefined : motivoInvio}
+                        onClick={() => setDaInviare(d)}
+                        disabled={!inviabile(d)}
+                      />
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -840,6 +957,26 @@ function SchedaDocumenti({ api, socioId, da, a }: { api: Api; socioId: string; d
 
           <CaricaAltri caricati={documenti.length} totale={total} inCaricamento={loadingMore} onCaricaAltri={caricaAltri} />
         </>
+      )}
+
+      {daInviare && (
+        <ModaleInvio
+          api={api}
+          documento={daInviare}
+          emailConfigurata={emailConfigurata}
+          onInviata={invio => aggiornaInvio(daInviare.id, invio)}
+          onChiudi={() => setDaInviare(null)}
+        />
+      )}
+
+      {invioMultiplo && (
+        <ModaleInvioMultiplo
+          api={api}
+          documenti={selezionati}
+          emailConfigurata={emailConfigurata}
+          onInviata={aggiornaInvio}
+          onFine={rimaste => { setInvioMultiplo(false); selezione.imposta(rimaste); }}
+        />
       )}
     </>
   );

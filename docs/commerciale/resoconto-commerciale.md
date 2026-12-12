@@ -86,7 +86,7 @@ Ogni club riceve un Clubby con la propria identità e le proprie regole, senza s
 
 Clubby è costruito con tecnologie diffuse e moderne, e con alcune scelte pensate apposta per non perdere dati e non esporre credenziali.
 
-- **Tecnologie:** React 19 per l'interfaccia, Node.js 24 per i servizi, PostgreSQL 16 per i dati, Kubernetes su server privato con certificati HTTPS automatici.
+- **Tecnologie:** React 19 per l'interfaccia, Node.js 26 per i servizi, PostgreSQL 16 per i dati, Kubernetes su server privato con certificati HTTPS automatici.
 - **Credenziali isolate:** le password stanno in un servizio separato, con un proprio database a cui il resto dell'applicazione non accede. Le password sono cifrate con scrypt, gli accessi firmati con una chiave privata che non esce mai da quel servizio, e i tentativi di accesso sono limitati.
 - **Sessioni brevi:** il token di accesso dura 15 minuti e si rinnova da solo; disattivare un account o cambiarne il ruolo ne chiude le sessioni.
 - **Ricevute nei backup:** i PDF emessi sono conservati nel database, quindi finiscono nei backup insieme a tutto il resto.
@@ -111,7 +111,7 @@ Argomenti da usare:
 Limiti da dire prima che li scopra il cliente:
 
 - **Non incassa pagamenti online:** registra pagamenti già avvenuti (contanti, bonifico, POS).
-- **Nessun recupero password via email:** il progetto non ha un servizio di posta, quindi la password dimenticata la azzera un admin.
+- **Nessun recupero password via email:** l'unica posta che il progetto manda sono le ricevute (spec 017), dalla casella del club; la password dimenticata la azzera un admin.
 - **Nessuna notifica push**, per ora: è stata rimandata a una fase successiva.
 - **App installabile in collaudo:** la versione PWA è in test e non ancora rilasciata ai club; nel frattempo si usa dal browser.
 - **Ricevute e fisco:** Clubby produce ricevute numerate, ma il formato va verificato con il commercialista del club rispetto ai suoi obblighi.

@@ -39,6 +39,7 @@ non spiega perché.
 | Password dell'utente applicativo | Secret `clubby-secrets`, chiave `DB_PASSWORD` |
 | Password dell'utente degli account | Secret `clubby-auth-secrets`, chiave `DB_PASSWORD` |
 | Password del superutente `postgres` | Secret `postgres-superuser` nel namespace **di PostgreSQL** |
+| Chiave che cifra la password della casella delle ricevute | Secret `clubby-secrets`, chiave `SECRETS_ENCRYPTION_KEY` (facoltativa) |
 
 Il nome dell'utente sta nel ConfigMap, non nel Secret:
 
@@ -66,6 +67,29 @@ Due cose sul ciclo di vita di queste credenziali:
   ogni esecuzione. Se la si cambia su GitHub e da allora gira solo un deploy —
   che rigenera il Secret nel cluster ma non tocca il ruolo — il Secret dice una
   cosa e PostgreSQL ne accetta un'altra: si risolve rieseguendo Infra.
+- **La chiave `SECRETS_ENCRYPTION_KEY` (spec 017) non si cambia.** Cifra la password
+  della casella delle ricevute salvata nel database: con una chiave nuova
+  quella password non si decifra più, le ricevute smettono di partire e la
+  card *Invio email* chiede di riscriverla. Dopo averla aggiunta o
+  cambiata su GitHub serve un deploy del backend, che riscrive il Secret e
+  riavvia il pod. L'invio usa la porta SMTP scelta in Impostazioni (di solito
+  587): se il provider della VPS blocca le connessioni in uscita su quella
+  porta, l'email di prova fallisce con un errore di connessione.
+  La stessa chiave cifra la chiave privata VAPID delle notifiche push (spec
+  019), generata dal backend al primo uso: con una chiave diversa le notifiche
+  rispondono 409 e **non** si rigenerano da sole, perché una coppia nuova
+  spegnerebbe in silenzio i dispositivi di tutti i soci. Se la chiave vecchia è
+  persa davvero, si cancellano le righe `vapid_pubblica` e `vapid_privata` di
+  `impostazione` e le iscrizioni (`DELETE FROM push_iscrizione`): alla prima
+  richiesta il backend genera una coppia nuova, e i soci con la notifica
+  riattivano le notifiche dalla card *Le tue ricevute* (finché non lo fanno,
+  l'admin vede le notifiche non consegnate e può mandarle per email).
+  Le notifiche escono dal pod verso i servizi push dei browser in https (443):
+  `fcm.googleapis.com`, `*.push.apple.com`, `updates.push.services.mozilla.com`,
+  `*.notify.windows.com`. Un database ripristinato porta con sé chiavi e
+  iscrizioni insieme, quindi continuano a funzionare; uno copiato da un altro
+  ambiente ha la coppia cifrata con la chiave di quell'ambiente, e le
+  notifiche rispondono 409 finché non si procede come sopra.
 - **La password del superutente la genera Infra e vive solo nel cluster.** Non è
   in nessun Secret di GitHub: quel `kubectl get secret` è l'unica copia.
 

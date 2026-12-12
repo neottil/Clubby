@@ -54,6 +54,15 @@ echo
 echo "Genero la chiave RSA per la firma dei token..."
 JWT_KEY=$(openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 2>/dev/null | awk '{printf "%s\\n", $0}')
 
+# Chiave con cui il backend cifra la password della casella delle ricevute
+# (spec 017). Si riusa quella del backend/.env precedente: una chiave nuova
+# renderebbe illeggibile la password già salvata in Impostazioni.
+SECRETS_ENCRYPTION_KEY=""
+if [ -f "$ROOT_DIR/backend/.env" ]; then
+  SECRETS_ENCRYPTION_KEY=$(grep -E '^SECRETS_ENCRYPTION_KEY=' "$ROOT_DIR/backend/.env" | head -1 | cut -d= -f2- || true)
+fi
+[ -n "$SECRETS_ENCRYPTION_KEY" ] || SECRETS_ENCRYPTION_KEY=$(openssl rand -base64 32)
+
 echo
 echo "Scrivo i file di configurazione:"
 
@@ -79,6 +88,17 @@ ENABLE_MODULE_RICEVUTE=true
 # quale), percentage (importo + una percentuale configurata dall'admin), map
 # (tagli preconfigurati). Deve corrispondere a VITE_RECHARGE_MODE.
 RECHARGE_MODE=free
+
+# Invio delle ricevute per email (spec 017). La chiave cifra nel database la
+# password della casella; EMAIL_CONSENTI_SENZA_TLS permette la sicurezza
+# "Nessuna", che serve solo a Mailpit di docker compose (localhost:1025,
+# posta visibile su http://localhost:8025). Mai true in cluster.
+SECRETS_ENCRYPTION_KEY=$SECRETS_ENCRYPTION_KEY
+EMAIL_CONSENTI_SENZA_TLS=true
+
+# Notifiche push delle ricevute (spec 019): titolo e firma delle notifiche.
+TENANT_NAME=$TENANT_NAME
+APP_DOMAIN=localhost
 
 PORT=3000
 EOF

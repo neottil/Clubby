@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './auth/AuthContext';
 import { config } from './config';
 import Layout from './components/Layout';
@@ -15,9 +15,18 @@ import TesseramentiPage from './pages/TesseramentiPage';
 import RicevutePage from './pages/RicevutePage';
 import InfoPage from './pages/InfoPage';
 import ManualePage from './pages/ManualePage';
+import RicevutaDaNotificaPage from './pages/RicevutaDaNotificaPage';
+
+/**
+ * Le pagine a cui si torna dopo l'accesso, se ci si arrivava senza sessione:
+ * solo la ricevuta aperta da una notifica (spec 019, R28).
+ */
+const dopoAccesso = (percorso: unknown): string =>
+  typeof percorso === 'string' && /^\/ricevuta\/[0-9a-f-]+$/i.test(percorso) ? percorso : '/';
 
 function ProtectedRoutes() {
   const { user, isLoading } = useAuth();
+  const location = useLocation();
 
   if (isLoading) return <div style={{ padding: 64, textAlign: 'center' }}>Caricamento...</div>;
 
@@ -29,7 +38,7 @@ function ProtectedRoutes() {
     return (
       <Routes>
         <Route path='/info' element={<Layout><InfoPage /></Layout>} />
-        <Route path='*'     element={<Navigate to='/login' replace />} />
+        <Route path='*'     element={<Navigate to='/login' replace state={{ da: location.pathname }} />} />
       </Routes>
     );
   }
@@ -69,6 +78,8 @@ function ProtectedRoutes() {
         {user.isAdmin && config.moduli.ricevute && <Route path='/ricevute' element={<RicevutePage />} />}
         <Route path='/impostazioni' element={<ImpostazioniPage />} />
         <Route path='/manuale' element={<ManualePage />} />
+        {/* Il tocco sulla notifica di una ricevuta (spec 019, R28). */}
+        {config.moduli.ricevute && <Route path='/ricevuta/:id' element={<RicevutaDaNotificaPage />} />}
         <Route path='/info'     element={<InfoPage />} />
         <Route path='*'         element={<Navigate to={defaultRoute} replace />} />
       </Routes>
@@ -90,9 +101,12 @@ function ProtectedRoutes() {
  */
 function RottaAccesso() {
   const { user } = useAuth();
+  const location = useLocation();
   // Dentro il Layout, che senza sessione mostra il menu ridotto: è da qui che
   // si raggiunge Info prima di aver fatto l'accesso.
-  return user ? <Navigate to='/' replace /> : <Layout><LoginPage /></Layout>;
+  return user
+    ? <Navigate to={dopoAccesso((location.state as { da?: unknown } | null)?.da)} replace />
+    : <Layout><LoginPage /></Layout>;
 }
 
 export default function App() {
