@@ -5,7 +5,7 @@
 - [ ] Draft
 - [x] Approvata (Luca, 2026-12-12)
 - [x] In test (utente)
-- [ ] Completata
+- [x] Completata (Luca, 2026-12-13)
 
 **Versioni**: `frontend 2.19.2`. Le parti 1 e 2 sono arrivate in `main` con
 `frontend 2.19.1` (2.19.0 alzata da 2.18.0, più un patch); 2.19.2 è il menu
@@ -198,8 +198,22 @@ con il `BottoneConMenu` già usato da Crea e invia / Crea (spec 017, S3).
 
 ## Test dell'utente
 
-Da compilare.
+Provata da Luca in ambiente dev (2026-12-13).
+
+- **Parte 1** accettata com'è dopo gli screenshot: scelta la "L" su due colonne,
+  scartata la tessera a 3/12.
+- **Parte 2**: la prima versione, con il link "La notifica non è arrivata?
+  Mandala per email", è stata scartata da Luca; sostituita dal bottone con menu
+  *Invia la notifica* / *Riprova la notifica* / *Invia per email* (frontend
+  2.19.2), accettata.
 
 ## Verifica
 
-Da compilare dopo il test dell'utente.
+- **R1–R9**: controlli manuali di Luca in dev sulla pagina Voucher (schermo
+  largo, telefono, modulo tesseramento attivo).
+- **R10–R13 e R15**: controlli manuali di Luca in dev in Ricevute (finestra
+  Invia della riga, passo finale di Crea e invia).
+- **R14 e R16**: coperti da `tests/api/push-invio.test.ts` > "dopo una notifica
+  consegnata l'admin la manda comunque per email" (13/13 verdi con Podman il
+  2026-12-13).
+- Build del frontend e lint senza errori.
