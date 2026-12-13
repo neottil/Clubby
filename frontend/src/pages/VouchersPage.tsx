@@ -387,7 +387,16 @@ export default function VouchersPage() {
   // Sul proprio voucher il pannello non è una card a sé ma una sezione della
   // card "Il tuo voucher", che si allunga per contenerlo. Il nome del socio
   // nel titolo lì sarebbe superfluo: è la propria card.
-  const stilePannello = pannelloSulMio ? styles.sezioneInCard : styles.movPanel;
+  // Con la tessera accanto (sopra MOBILE_BREAKPOINT) il pannello del proprio
+  // voucher esce dalla card e si apre sotto le due card, a tutta larghezza,
+  // unito alla card del voucher in un contorno a "L rovesciata" (spec 020):
+  // dentro la sola colonna di sinistra la tabella dei movimenti era stretta e
+  // a destra restava un vuoto.
+  const cardAffiancate = mostraTessera && !isMobile;
+  const pannelloSottoLeCard = cardAffiancate && pannelloSulMio && !!panel;
+  const stilePannello = pannelloSottoLeCard
+    ? styles.pannelloUnito
+    : pannelloSulMio ? styles.sezioneInCard : styles.movPanel;
   const titoloPannello = (azione: string, voucher: Voucher) =>
     pannelloSulMio ? azione : `${azione} - ${socioLabel(voucher)}`;
 
@@ -624,11 +633,13 @@ export default function VouchersPage() {
       )}
 
       {/* Il proprio voucher e, a destra, la propria tessera, in due colonne di
-          uguale larghezza. Su schermo stretto vanno su due righe, con la tessera sopra. */}
+          uguale larghezza e uguale altezza: le celle di una riga di grid si
+          allungano da sole all'altezza della più alta (spec 020). Su schermo
+          stretto vanno su due righe, con la tessera sopra. */}
       {mostraCard && (
-        <div style={isMobile ? styles.cardSocioColonna : styles.cardSocioRiga}>
+        <div style={isMobile ? styles.cardSocioColonna : { ...styles.cardSocioGriglia, gridTemplateColumns: mostraTessera ? '1fr 1fr' : '1fr' }}>
         {mostraTessera && (
-          <div style={{ ...styles.mioVoucher, ...styles.cardTessera, ...(isMobile ? {} : { order: 1, flex: '1 1 0', minWidth: 0 }) }}>
+          <div style={{ ...styles.mioVoucher, ...styles.cardTessera, ...(isMobile ? {} : { gridColumn: 2, gridRow: 1, minWidth: 0 }) }}>
             <div style={styles.cardTesseraTitolo}>
               <h3 style={styles.movTitle}>La tua tessera</h3>
               <Etichetta
@@ -659,7 +670,11 @@ export default function VouchersPage() {
             )}
           </div>
         )}
-        <div style={{ ...styles.mioVoucher, marginBottom: 0, flex: '1 1 0', minWidth: 0 }}>
+        <div style={{
+          ...styles.mioVoucher, marginBottom: 0, minWidth: 0,
+          ...(isMobile ? {} : { gridColumn: 1, gridRow: 1 }),
+          ...(pannelloSottoLeCard ? styles.mioVoucherUnito : {}),
+        }}>
           <h3 style={styles.movTitle}>Il tuo voucher</h3>
           {mioVoucher ? (
             <div style={styles.mioVoucherCorpo}>
@@ -698,9 +713,11 @@ export default function VouchersPage() {
           ) : (
             <p style={styles.hint}>Non hai un voucher attivo.</p>
           )}
-          {pannelloSulMio && pannelloRicarica}
-          {pannelloSulMio && pannelloMovimenti}
+          {pannelloSulMio && !pannelloSottoLeCard && pannelloRicarica}
+          {pannelloSulMio && !pannelloSottoLeCard && pannelloMovimenti}
         </div>
+        {pannelloSottoLeCard && pannelloRicarica}
+        {pannelloSottoLeCard && pannelloMovimenti}
         </div>
       )}
 
@@ -810,6 +827,12 @@ export default function VouchersPage() {
   );
 }
 
+// Spessore del bordo della card del voucher e spazio fra le card: il contorno a
+// "L rovesciata" della spec 020 si regge su questi due numeri (la card scende
+// di SPAZIO_CARD + BORDO_CARD sopra il pannello), quindi stanno in un posto solo.
+const BORDO_CARD = 2;
+const SPAZIO_CARD = 16;
+
 const styles: Record<string, React.CSSProperties> = {
   ...ui,
   header: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24 },
@@ -849,16 +872,45 @@ const styles: Record<string, React.CSSProperties> = {
     boxShadow: '0 2px 12px rgba(0,0,0,0.06)', display: 'flex', flexDirection: 'column', gap: 12,
     // Bordo sempre visibile: distingue la card del proprio voucher dal resto
     // della pagina, a pannello aperto o chiuso.
-    border: '2px solid #bfdbfe',
+    border: `${BORDO_CARD}px solid #bfdbfe`,
   },
   // Movimenti e ricarica del proprio voucher, dentro la sua card.
   sezioneInCard: { borderTop: '1px solid #e5e7eb', paddingTop: 16 },
+  // Card del voucher con il pannello aperto sotto le due card (spec 020): senza
+  // bordo inferiore, scende nello spazio fra le righe della grid e copre il
+  // bordo superiore del pannello nel tratto della colonna di sinistra. Il
+  // padding in più compensa il margine negativo, così la riga resta alta come
+  // a pannello chiuso e la tessera non si accorcia. L'ombra è tagliata in
+  // basso: cadrebbe sul pannello come una riga grigia.
+  mioVoucherUnito: {
+    borderBottom: 'none',
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
+    marginBottom: -(SPAZIO_CARD + BORDO_CARD),
+    paddingBottom: 20 + SPAZIO_CARD + BORDO_CARD,
+    position: 'relative',
+    zIndex: 1,
+    clipPath: 'inset(-20px -20px 0 -20px)',
+  },
+  // Il pannello unito alla card del voucher: stesso bordo, a tutta larghezza;
+  // l'angolo in alto a sinistra è dove continua la card, quindi è vivo.
+  pannelloUnito: {
+    gridColumn: '1 / -1',
+    gridRow: 2,
+    background: '#fff',
+    border: `${BORDO_CARD}px solid #bfdbfe`,
+    borderRadius: 12,
+    borderTopLeftRadius: 0,
+    padding: '0 20px 20px',
+    boxShadow: '0 2px 12px rgba(0,0,0,0.06)',
+    minWidth: 0,
+  },
   mioVoucherCorpo: { display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' },
   mioVoucherDati: { display: 'flex', gap: 32, flexWrap: 'wrap', fontSize: 14 },
   mioVoucherEtichetta: { fontSize: 12, color: '#666', marginBottom: 4 },
   mioVoucherSaldo: { fontSize: 24, fontWeight: 700 },
   // Voucher e tessera del socio: affiancati, o uno sopra l'altro su schermo stretto.
-  cardSocioRiga: { display: 'flex', gap: 16, alignItems: 'flex-start', marginBottom: 24 },
+  cardSocioGriglia: { display: 'grid', gap: SPAZIO_CARD, marginBottom: 24 },
   cardSocioColonna: { display: 'flex', flexDirection: 'column', gap: 16, marginBottom: 24 },
   cardTessera: { marginBottom: 0, boxSizing: 'border-box' },
   cardTesseraTitolo: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 },

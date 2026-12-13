@@ -180,6 +180,8 @@ export const SEZIONI: Sezione[] = [
             Accanto al voucher (sopra, su un telefono) la card <strong>La tua tessera</strong> mostra il{' '}
             <strong>Numero</strong> della tua tessera, lo stato del tesseramento (attivo, in scadenza,
             scaduto o mai tesserato), la <strong>Scadenza</strong> e la data dell'<strong>Ultimo rinnovo</strong>.
+            Su uno schermo largo le due card sono alte uguali, e l'elenco dei movimenti si apre sotto
+            entrambe, a tutta larghezza.
           </p>
         )}
       </>
@@ -583,6 +585,14 @@ export const SEZIONI: Sezione[] = [
           <strong>Riprova la notifica</strong> oppure <strong>Invia per email</strong>, all'email della scheda
           (modificabile). L'email vale solo per quella volta: il socio continua a ricevere le prossime come ha
           scelto.
+        </p>
+        <p>
+          Una notifica <strong>consegnata</strong> vuol dire solo che è partita: il socio potrebbe non vederla
+          (notifiche silenziate, telefono spento). Se ti dice che non gli è arrivata, apri{' '}
+          <Pulsante icona={Send} nome='Invia' /> sulla sua riga in Ricevute emesse e tocca{' '}
+          <strong>La notifica non è arrivata? Mandala per email</strong>. Lo stesso link c'è nel passo finale
+          dopo <strong>Crea e invia</strong> e dopo <strong>Riprova la notifica</strong>. Anche qui l'email
+          vale solo per quella volta.
         </p>
         <p>
           In <strong>Ricevute emesse</strong> la colonna <strong>Invio</strong> mostra l'ultimo invio:{' '}

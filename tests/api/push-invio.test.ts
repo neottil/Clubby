@@ -241,6 +241,25 @@ describe('Ricevute come notifica push', () => {
     }
   });
 
+  // Spec 020 (R14, R16): "consegnata" dice solo che i servizi push l'hanno
+  // accettata. Se il socio non la vede, l'admin la manda comunque per email.
+  it('dopo una notifica consegnata l\'admin la manda comunque per email', async () => {
+    await configuraCasella();
+    const s = await socio('socio1', 1);
+    const emessa = atteso(await emetti(s), 201, 'emissione');
+    const notifica = atteso(await invia(emessa.id), 200, 'notifica');
+    assert.equal(notifica.canale, 'push');
+    assert.equal(notifica.esito, 'inviato');
+    await nessunaEmail(s.email);
+
+    const r = atteso(await invia(emessa.id, { canale: 'email' }), 200, 'per email dopo la notifica');
+    assert.equal(r.canale, 'email');
+    assert.equal(r.esito, 'inviato');
+    assert.equal(r.destinatario, s.email);
+    assert.equal((await attendi(s.email)).length, 1);
+    assert.equal(await preferenzaDi(s.socioId), 'push');
+  });
+
   it('senza canale il nuovo tentativo riprova la push', async () => {
     await configuraCasella();
     const s = await socio('socio1', 1);

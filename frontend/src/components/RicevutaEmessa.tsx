@@ -1,7 +1,7 @@
 import { useState, type CSSProperties } from 'react';
 import type { createApiClient, DocumentoEmesso, EsitoInvio } from '../api/client';
 import Modal from './Modal';
-import { AzioniNotificaNonConsegnata } from './InvioRicevute';
+import { AzioniNotificaNonConsegnata, InvioPerEmail } from './InvioRicevute';
 import { notificaNonConsegnata } from '../utils/invio';
 import { euro } from '../utils/formato';
 import { nomeFileRicevuta, scaricaBlob, pdfDaBase64 } from '../utils/ricevuta';
@@ -23,7 +23,8 @@ interface RicevutaEmessaProps {
 /**
  * L'ultimo passo dell'emissione (spec 017, R22): com'è andata, e la domanda se
  * scaricare il PDF. Una notifica non consegnata (spec 019) si risolve qui, con
- * Riprova o Invia per email.
+ * Riprova o Invia per email; una notifica partita lascia comunque l'invio per
+ * email dietro un link, se il socio non la vede (spec 020).
  *
  * Prima il PDF si scaricava da solo alla conferma. Ora lo si chiede: il
  * download parte da un tocco, che sui telefoni è più affidabile, e chi ha
@@ -35,6 +36,11 @@ export default function RicevutaEmessa({ emessa, tipo = 'Ricevuta', onChiudi, ap
   // L'esito può cambiare qui: dopo una notifica non consegnata l'admin
   // riprova o la manda per email senza uscire dal passo finale (spec 019).
   const [invio, setInvio] = useState<EsitoInvio | null>(emessa.invio);
+  // La prima notifica non è stata consegnata: da lì in poi Riprova e l'email
+  // le gestisce AzioniNotificaNonConsegnata, anche dopo una Riprova riuscita,
+  // finché la ricevuta non parte per email (spec 020, R12).
+  const [nonConsegnata] = useState(notificaNonConsegnata(emessa.invio));
+  const partitaPerEmail = invio?.esito === 'inviato' && invio.canale === 'email';
 
   const scarica = () => {
     // Il nome dall'unica funzione che decide come si chiama una ricevuta,
@@ -59,15 +65,13 @@ export default function RicevutaEmessa({ emessa, tipo = 'Ricevuta', onChiudi, ap
         Ricevuta n. <strong>{emessa.numero}/{emessa.anno}</strong> emessa per <strong>{euro(emessa.importo)}</strong>.
       </p>
       {invio && (
-        invio.esito === 'inviato' ? (
+        partitaPerEmail ? (
           <p style={{ ...styles.riga, color: theme.success }}>
-            {invio.canale === 'push'
-              ? <>Inviata al socio come notifica nell'app.</>
-              : <>Inviata per email a <strong>{invio.destinatario}</strong>.</>}
+            Inviata per email a <strong>{invio.destinatario}</strong>.
           </p>
-        ) : notificaNonConsegnata(invio) ? (
+        ) : nonConsegnata ? (
           <>
-            <p style={{ ...styles.riga, color: theme.danger }}>{invio.errore}</p>
+            {notificaNonConsegnata(invio) && <p style={{ ...styles.riga, color: theme.danger }}>{invio.errore}</p>}
             <AzioniNotificaNonConsegnata
               api={api}
               documento={{ id: emessa.id, canale_invio: 'push' }}
@@ -76,6 +80,22 @@ export default function RicevutaEmessa({ emessa, tipo = 'Ricevuta', onChiudi, ap
               onInviata={setInvio}
             />
             <div style={{ height: 12 }} />
+          </>
+        ) : invio.esito === 'inviato' ? (
+          <>
+            <p style={{ ...styles.riga, color: theme.success }}>Inviata al socio come notifica nell'app.</p>
+            {/* Partita non vuol dire vista: l'email resta a portata (spec 020, R13). */}
+            <div style={{ marginBottom: 12 }}>
+              {/* Solo l'email partita cambia il messaggio: un errore lo mostra
+                  il campo stesso, che resta aperto per riprovare. */}
+              <InvioPerEmail
+                api={api}
+                documento={{ id: emessa.id, canale_invio: 'push' }}
+                emailProposta={emailProposta}
+                emailConfigurata={emailConfigurata}
+                onInviata={i => { if (i.esito === 'inviato') setInvio(i); }}
+              />
+            </div>
           </>
         ) : (
           <p style={{ ...styles.riga, color: theme.danger }}>
