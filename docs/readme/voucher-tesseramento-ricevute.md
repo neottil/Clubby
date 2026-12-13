@@ -179,9 +179,9 @@ dello stato in *Ricevute emesse*. Se una notifica **non viene consegnata** (ness
 servizi push che rifiutano), l'admin lo vede nel passo finale e dalla riga, e sceglie **Riprova** o
 **Invia per email** all'indirizzo della scheda, modificabile, solo per quella volta: la preferenza del
 socio non cambia. Nessun ripiego automatico sull'email. Siccome "consegnata" dice solo che i servizi
-push l'hanno accettata, l'invio per email resta a disposizione anche dopo una notifica partita, dietro
-il link **La notifica non è arrivata? Mandala per email**: dalla riga, nel passo finale e dopo
-**Riprova** (spec 020).
+push l'hanno accettata, l'invio per email resta a disposizione anche dopo una notifica partita: il
+bottone Invia è un bottone con menu, **Invia la notifica** (o **Riprova la notifica**) / **Invia per
+email**, come *Crea e invia* / *Crea*, dalla riga, nel passo finale e dopo Riprova (spec 020).
 
 Le notifiche sono firmate con una coppia di chiavi **VAPID** che il backend genera al primo uso e
 conserva nel database, la privata cifrata con `SECRETS_ENCRYPTION_KEY` come la password della casella:

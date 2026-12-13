@@ -581,18 +581,18 @@ export const SEZIONI: Sezione[] = [
         </p>
         <p>
           Se una <strong>notifica non viene consegnata</strong> (il socio ha tolto l'app o le notifiche), lo
-          vedi subito dopo l'emissione e dalla riga in Ricevute emesse: scegli{' '}
-          <strong>Riprova la notifica</strong> oppure <strong>Invia per email</strong>, all'email della scheda
-          (modificabile). L'email vale solo per quella volta: il socio continua a ricevere le prossime come ha
+          vedi subito dopo l'emissione e dalla riga in Ricevute emesse: il bottone diventa{' '}
+          <strong>Riprova la notifica</strong>, e dalla sua freccia puoi scegliere <strong>Invia per email</strong>,
+          all'email della scheda (modificabile). L'email vale solo per quella volta: il socio continua a ricevere le prossime come ha
           scelto.
         </p>
         <p>
           Una notifica <strong>consegnata</strong> vuol dire solo che è partita: il socio potrebbe non vederla
           (notifiche silenziate, telefono spento). Se ti dice che non gli è arrivata, apri{' '}
-          <Pulsante icona={Send} nome='Invia' /> sulla sua riga in Ricevute emesse e tocca{' '}
-          <strong>La notifica non è arrivata? Mandala per email</strong>. Lo stesso link c'è nel passo finale
-          dopo <strong>Crea e invia</strong> e dopo <strong>Riprova la notifica</strong>. Anche qui l'email
-          vale solo per quella volta.
+          <Pulsante icona={Send} nome='Invia' /> sulla sua riga in Ricevute emesse, tocca la freccia accanto a{' '}
+          <strong>Invia la notifica</strong> e scegli <strong>Invia per email</strong>: compare il campo con
+          l'email della scheda. La stessa scelta c'è nel passo finale dopo <strong>Crea e invia</strong>, anche
+          dopo <strong>Riprova la notifica</strong>. Anche qui l'email vale solo per quella volta.
         </p>
         <p>
           In <strong>Ricevute emesse</strong> la colonna <strong>Invio</strong> mostra l'ultimo invio:{' '}

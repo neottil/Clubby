@@ -7,8 +7,10 @@
 - [x] In test (utente)
 - [ ] Completata
 
-**Versioni**: `frontend 2.19.0`, alzata da `main` (2.18.0, con la 017/019 già
-dentro). Backend e authorizer non si toccano.
+**Versioni**: `frontend 2.19.2`. Le parti 1 e 2 sono arrivate in `main` con
+`frontend 2.19.1` (2.19.0 alzata da 2.18.0, più un patch); 2.19.2 è il menu
+*Invia la notifica* / *Invia per email* al posto del link. Backend e authorizer
+non si toccano.
 
 La spec ha due parti indipendenti. La seconda (R10–R16) è stata aggiunta da
 Luca il 2026-12-13, con la prima già in test: una correzione al flusso di
@@ -97,12 +99,12 @@ anche per email, per quella volta, sia dalla riga di Ricevute emesse sia dopo
 | R7 | Sotto `MOBILE_BREAKPOINT` nulla cambia: tessera sopra, voucher sotto, pannello dentro la card del voucher | Controllo manuale: preset mobile del browser (ricaricando la pagina), movimenti aperti dentro la card del voucher |
 | R8 | Con il modulo tesseramento spento (o per l'admin senza scheda socio, che non vede le card) nulla cambia | Controllo manuale: `ENABLE_MODULE_TESSERAMENTO` diverso da `true`, la card del voucher è da sola a tutta larghezza e il pannello resta dentro |
 | R9 | Il manuale (`frontend/src/manuale/sezioni.tsx`, sezione Il tuo voucher e i movimenti) dice che, su schermo largo, l'elenco dei movimenti si apre a tutta larghezza sotto le due card | Controllo manuale: apertura del manuale da socio con il modulo tesseramento attivo |
-| R10 | Ricevute emesse › **Invia** della riga, ricevuta che va come notifica (`canale_invio` `push`), ultimo invio assente o riuscito: la finestra propone **Invia la notifica** e, sotto, il link **La notifica non è arrivata? Mandala per email**, che apre il campo con l'email della scheda (modificabile) e **Invia per email** | Controllo manuale da admin: ricevuta di un socio con notifiche attive già inviata come notifica; Invia della riga, link, Invia per email; l'email arriva all'indirizzo scritto e la colonna Invio mostra l'invio per email |
-| R11 | Ricevute emesse › **Invia** della riga, ultima notifica **non consegnata**: come oggi Riprova la notifica e Invia per email, con il campo già aperto | Controllo manuale da admin: socio con notifiche attive e nessun dispositivo raggiungibile (o servizi push che rifiutano); Invia della riga mostra subito il campo email |
-| R12 | Dopo **Riprova la notifica** riuscita, nella finestra della riga la finestra **non si chiude da sola**: dice che la notifica è partita di nuovo e lascia il link per mandarla per email; si chiude con Chiudi o dopo un invio per email riuscito | Controllo manuale da admin: notifica non consegnata, poi dispositivo di nuovo raggiungibile; Riprova la notifica; la finestra resta aperta con il messaggio e il link |
-| R13 | Passo finale dell'emissione (**Crea e invia**), ricevuta partita come notifica, al primo colpo o dopo Riprova la notifica: sotto "Inviata al socio come notifica nell'app" c'è il link per mandarla per email | Controllo manuale da admin: Crea e invia per un socio con notifiche attive; nel passo finale il link apre il campo e Invia per email manda la ricevuta |
+| R10 | Ricevute emesse › **Invia** della riga, ricevuta che va come notifica (`canale_invio` `push`): il bottone della finestra è un **bottone con menu**, come Crea e invia / Crea nella creazione, con **Invia la notifica** (proposta) e **Invia per email**. Scegliendo Invia per email compare il campo **Invia a** con l'email della scheda (modificabile) e il bottone diventa Invia per email. Vale con ultimo invio assente, riuscito o non consegnato | Controllo manuale da admin: ricevuta di un socio con notifiche attive già inviata come notifica; Invia della riga, freccia del bottone, Invia per email, invio; l'email arriva all'indirizzo scritto e la colonna Invio mostra l'invio per email |
+| R11 | Ricevute emesse › **Invia** della riga, ultima notifica **non consegnata**: la voce proposta del menu si chiama **Riprova la notifica**; Invia per email resta nel menu | Controllo manuale da admin: socio con notifiche attive e nessun dispositivo raggiungibile; Invia della riga mostra l'errore in rosso e il bottone Riprova la notifica con la freccia |
+| R12 | Dopo **Riprova la notifica** l'email resta a portata: nella finestra della riga una Riprova riuscita chiude la finestra come ogni invio riuscito, e riaprendola il menu offre ancora Invia per email (R10); nel passo finale il bottone con menu resta, con Invia la notifica proposta | Controllo manuale da admin: notifica non consegnata, poi dispositivo raggiungibile; Riprova la notifica dal passo finale; il bottone con menu resta e Invia per email manda la ricevuta |
+| R13 | Passo finale dell'emissione (**Crea e invia**), ricevuta partita come notifica, consegnata o no: sotto l'esito c'è lo stesso bottone con menu (Invia la notifica, o Riprova la notifica se non consegnata, / Invia per email); con l'email partita il bottone sparisce e resta "Inviata per email a …" | Controllo manuale da admin: Crea e invia per un socio con notifiche attive; nel passo finale la freccia, Invia per email, invio; il messaggio diventa Inviata per email |
 | R14 | L'invio per email da R10–R13 vale **solo per quella volta**: la preferenza del socio resta la notifica, come nella 019 | `push-invio.test.ts` › "dopo una notifica consegnata l'admin la manda comunque per email" (la preferenza resta `push`) |
-| R15 | Senza casella email configurata il campo è spento e il bottone spiega perché, come nella 019 | Controllo manuale da admin con la card Invio email delle Impostazioni vuota: il link apre il campo spento con il motivo |
+| R15 | Senza casella email configurata la voce **Invia per email** del menu è spenta e dice perché, come le voci spente di Crea e invia | Controllo manuale da admin con la card Invio email delle Impostazioni vuota: nel menu Invia per email è grigia, con il motivo sotto |
 | R16 | `POST /api/documenti/:id/invio` con `canale: "email"` è accettato anche dopo una notifica **consegnata**, e risponde con `canale` `email` e l'email della scheda come destinatario | `push-invio.test.ts` › "dopo una notifica consegnata l'admin la manda comunque per email" |
 
 Coinvolti: chiunque abbia una scheda socio collegata (socio, istruttore, admin
@@ -143,22 +145,20 @@ Solo `frontend/src/pages/VouchersPage.tsx`.
 Su schermo stretto la tabella dei movimenti scorre di lato come oggi
 (`TableScroll`).
 
-Parte 2: `frontend/src/components/InvioRicevute.tsx` e `RicevutaEmessa.tsx`.
+Parte 2: `frontend/src/components/InvioRicevute.tsx` e `RicevutaEmessa.tsx`,
+con il `BottoneConMenu` già usato da Crea e invia / Crea (spec 017, S3).
 
-- La metà email di `AzioniNotificaNonConsegnata` diventa un componente a sé,
-  `InvioPerEmail`: campo con l'email della scheda, nota "Solo per questa
-  volta", bottone **Invia per email**. Si apre da un link (**La notifica non
-  è arrivata? Mandala per email**) dove la notifica risulta partita, ed è già
-  aperto dove non è stata consegnata.
-- `ModaleInvio`, ricevuta che va come notifica: il bottone del piede diventa
-  **Invia la notifica** (prima **Invia**), così è chiaro che l'altra via è
-  l'email; sotto il testo c'è `InvioPerEmail` chiuso (R10).
-- `AzioniNotificaNonConsegnata`: dopo una Riprova riuscita mostra "Notifica
-  inviata di nuovo" al posto del bottone Riprova e lascia `InvioPerEmail`
-  (R12, R13). Nella finestra della riga solo l'invio per email riuscito la
-  chiude.
-- `RicevutaEmessa`: con la notifica partita mostra `InvioPerEmail` chiuso sotto
-  il messaggio di successo (R13).
+- `ModaleInvio`, ricevuta che va come notifica: nel piede, al posto di
+  **Invia**, il bottone con menu **Invia la notifica** (o **Riprova la
+  notifica** dopo una non consegnata) / **Invia per email**. Con l'email
+  scelta il corpo mostra il campo **Invia a** con la nota "Solo per questa
+  volta" (R10, R11). La finestra a sé per la notifica non consegnata della 019
+  sparisce: è la stessa finestra, con l'errore in rosso.
+- `RicevutaEmessa`: con la ricevuta partita come notifica, consegnata o no,
+  sotto l'esito lo stesso bottone con menu, nel corpo (il piede ha già Chiudi
+  e Scarica il PDF) (R12, R13).
+- Il componente `AzioniNotificaNonConsegnata` della 019 (bottone Riprova più
+  campo email sempre aperto) è sostituito da `InvioNotificaOEmail`.
 
 ## Decisioni
 
@@ -168,7 +168,8 @@ Parte 2: `frontend/src/components/InvioRicevute.tsx` e `RicevutaEmessa.tsx`.
 | Come si ottiene l'altezza uguale | CSS grid, non misure in JavaScript | Lo fa il browser, anche al ridimensionamento e al cambio di contenuto, senza render aggiuntivi |
 | Soglia delle due colonne | Resta `MOBILE_BREAKPOINT` (640 px) | È quella della spec 007 (R11); spostarla non è stato chiesto e cambierebbe cosa vede chi usa un tablet in verticale |
 | Parte 2 nella spec 020 | Correzione della 019 scritta qui | Luca (2026-12-13): "inseriamo questa fix nella spec 20". La 019 non si tocca |
-| Email quando la notifica risulta consegnata | Sempre disponibile, dietro un link chiuso | "Consegnata" dice solo che Apple o Google l'hanno presa in carico, non che il socio l'abbia vista: solo l'admin, parlando col socio, lo sa. Chiuso per non far sembrare l'email una seconda scelta equivalente, che la preferenza del socio esclude |
+| Email quando la notifica risulta consegnata | Sempre disponibile | "Consegnata" dice solo che Apple o Google l'hanno presa in carico, non che il socio l'abbia vista: solo l'admin, parlando col socio, lo sa |
+| Come si sceglie l'email | Bottone con menu, notifica proposta ed email nel menu, ovunque (riga, passo finale, dopo Riprova) | Luca (2026-12-13), dopo aver visto il link: "metti una dropbox su invia con la doppia scelta, come c'è anche durante la creazione della ricevuta". Stesso gesto di Crea e invia / Crea |
 
 ## Alternative scartate
 
@@ -177,6 +178,7 @@ Parte 2: `frontend/src/components/InvioRicevute.tsx` e `RicevutaEmessa.tsx`.
 | La card della tessera a **3/12** della larghezza, il voucher a 9/12 (alternativa proposta da Luca, scartata da lui il 2026-12-12 dopo gli screenshot) | Allarga la tabella dei movimenti solo in parte (9/12 invece di 12/12): il vuoto sotto la tessera resta, più stretto. Fra 640 e circa 1000 px la tessera a 3/12 sarebbe larga 150–250 px, troppo poco per numero, stato e due date senza andare a capo, e servirebbe una seconda soglia. Cambia anche la decisione della spec 007 (due colonne uguali) |
 | Pannello a tutta larghezza come **card a sé**, staccata sotto le due card | Funziona, ma il pannello non sembra più del voucher: potrebbe essere letto come dettaglio della tessera. Il contorno unito (R4) lo evita |
 | Altezza uguale misurando le card in JavaScript (`ResizeObserver`) | Più codice e un render in più per ottenere ciò che la grid fa da sola |
+| Parte 2: link "La notifica non è arrivata? Mandala per email" che apre il campo (prima implementazione, 2026-12-13) | Scartato da Luca dopo averlo provato: vuole la doppia scelta sul bottone Invia, come nella creazione della ricevuta. Un link sotto il testo è un secondo modo di fare la stessa scelta che altrove si fa dal menu del bottone |
 | Parte 2: campo email sempre aperto anche con la notifica consegnata | Nel caso normale (notifica arrivata) aggiunge un campo e un bottone a ogni invio, e l'email sembra un'alternativa alla pari della notifica che il socio ha scelto |
 | Parte 2: ripiego automatico sull'email dopo un tempo senza apertura della notifica | Servirebbe sapere se la notifica è stata aperta (un ritorno dall'app al backend) e manderebbe email che il socio non ha chiesto: già scartato con la S3 della 019 |
 

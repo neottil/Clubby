@@ -19,6 +19,7 @@ import { MailCheck, MailWarning } from 'lucide-react';
 import type { createApiClient, Documento, UltimoInvio } from '../api/client';
 import Modal from './Modal';
 import Avviso from './Avviso';
+import BottoneConMenu, { type OpzioneMenu } from './BottoneConMenu';
 import { codiceRicevuta } from '../utils/ricevuta';
 import { indirizzoValido } from '../utils/email';
 import { descriviInvio, inviaUna, notificaNonConsegnata, type DaInviare } from '../utils/invio';
@@ -45,48 +46,84 @@ export function StatoInvio({ invio }: { invio: UltimoInvio | null }) {
   );
 }
 
+type ModoNotifica = 'notifica' | 'email';
+
 /**
- * L'invio per email di una ricevuta che va come notifica, solo per quella
- * volta (spec 019, S3; spec 020, R10–R15): campo con l'email della scheda,
- * modificabile, e Invia per email.
+ * Le due vie di una ricevuta che va come notifica (spec 020, R10–R15): la
+ * notifica, come ha scelto il socio, o l'email solo per quella volta. Un
+ * bottone con menu, come "Crea e invia" / "Crea" nella creazione: la notifica
+ * è la scelta proposta, l'email si sceglie dal menu e fa comparire il campo.
  *
- * Dove la notifica non è stata consegnata il campo è già aperto. Dove risulta
- * partita sta dietro un link chiuso: "consegnata" vuol dire solo che i servizi
- * push l'hanno accettata, non che il socio l'abbia vista, e lo sa solo
- * l'admin. Chiuso, perché nel caso normale l'email non è un'alternativa alla
- * pari della notifica che il socio ha scelto.
+ * L'email c'è sempre, anche dopo una notifica consegnata: "consegnata" vuol
+ * dire solo che i servizi push l'hanno accettata, non che il socio l'abbia
+ * vista, e lo sa solo l'admin.
  */
-export function InvioPerEmail({ api, documento, emailProposta, emailConfigurata, aperto: apertoIniziale = false, onInviata }: {
+function opzioniNotifica(notificaFallita: boolean, emailConfigurata: boolean | null): OpzioneMenu<ModoNotifica>[] {
+  return [
+    { valore: 'notifica', etichetta: notificaFallita ? 'Riprova la notifica' : 'Invia la notifica' },
+    {
+      valore: 'email',
+      etichetta: 'Invia per email',
+      disabilitata: emailConfigurata === false,
+      motivo: emailConfigurata === false ? MOTIVO_EMAIL_NON_CONFIGURATA : undefined,
+    },
+  ];
+}
+
+/** Perché Invia per email è spento con questo indirizzo, o undefined se si può inviare. */
+function motivoIndirizzo(pulito: string): string | undefined {
+  if (indirizzoValido(pulito)) return undefined;
+  return pulito ? 'L\'indirizzo email non è valido' : 'Scrivi a chi inviare la ricevuta';
+}
+
+/** Il campo dell'indirizzo per l'email "solo per questa volta", con Invia per email scelto. */
+function CampoEmailUnaVolta({ valore, onCambia }: { valore: string; onCambia: (v: string) => void }) {
+  return (
+    <label style={styles.campo}>
+      Invia a
+      <input
+        type='email'
+        style={ui.input}
+        value={valore}
+        onChange={e => onCambia(e.target.value)}
+        placeholder='indirizzo@esempio.it'
+        autoFocus
+        autoComplete='off'
+        maxLength={254}
+      />
+      <span style={styles.nota}>Solo per questa volta: il socio continua a ricevere le prossime come ha scelto.</span>
+    </label>
+  );
+}
+
+/**
+ * Notifica o email, nel corpo del passo finale dell'emissione (spec 019 S3,
+ * spec 020): dopo una notifica non consegnata il bottone propone Riprova la
+ * notifica, dopo una consegnata Invia la notifica; in entrambi i casi dal menu
+ * si sceglie Invia per email.
+ */
+export function InvioNotificaOEmail({ api, documento, emailProposta, emailConfigurata, notificaFallita, onInviata }: {
   api: Api;
   documento: DaInviare;
   emailProposta: string;
   emailConfigurata: boolean | null;
-  aperto?: boolean;
+  notificaFallita: boolean;
   onInviata: (invio: UltimoInvio) => void;
 }) {
-  const [aperto, setAperto] = useState(apertoIniziale);
+  const [modo, setModo] = useState<ModoNotifica>('notifica');
   const [destinatario, setDestinatario] = useState(emailProposta);
   const [inCorso, setInCorso] = useState(false);
   const [errore, setErrore] = useState('');
   const pulito = destinatario.trim();
-  const spento = !emailConfigurata || !indirizzoValido(pulito) || inCorso;
-  const motivo = emailConfigurata === false
-    ? MOTIVO_EMAIL_NON_CONFIGURATA
-    : !indirizzoValido(pulito) ? (pulito ? 'L\'indirizzo email non è valido' : 'Scrivi a chi inviare la ricevuta') : undefined;
-
-  if (!aperto) {
-    return (
-      <button type='button' style={styles.link} onClick={() => setAperto(true)} aria-expanded={false}>
-        La notifica non è arrivata? Mandala per email
-      </button>
-    );
-  }
+  const perEmail = modo === 'email';
+  const motivo = perEmail ? motivoIndirizzo(pulito) : undefined;
+  const spento = !!motivo || (perEmail && !emailConfigurata);
 
   const invia = async () => {
     setInCorso(true);
     setErrore('');
     try {
-      const invio = await inviaUna(api, { ...documento, canale_invio: 'push' }, pulito, true);
+      const invio = await inviaUna(api, { ...documento, canale_invio: 'push' }, perEmail ? pulito : undefined, perEmail);
       onInviata(invio);
       if (invio.esito === 'errore') setErrore(invio.errore ?? 'Invio non riuscito');
     } catch (e) {
@@ -99,103 +136,28 @@ export function InvioPerEmail({ api, documento, emailProposta, emailConfigurata,
   return (
     <div style={styles.nonConsegnata}>
       {errore && <Avviso tipo='errore' messaggio={errore} onChiudi={() => setErrore('')} />}
-      <label style={styles.campo}>
-        {apertoIniziale ? 'Oppure mandala per email a' : 'Mandala per email a'}
-        <input
-          type='email'
-          style={ui.input}
-          value={destinatario}
-          onChange={e => setDestinatario(e.target.value)}
-          placeholder='indirizzo@esempio.it'
-          autoComplete='off'
-          maxLength={254}
-          disabled={!emailConfigurata}
-        />
-        <span style={styles.nota}>Solo per questa volta: il socio continua a ricevere le prossime come ha scelto.</span>
-      </label>
+      {perEmail && <CampoEmailUnaVolta valore={destinatario} onCambia={setDestinatario} />}
       <div style={styles.azioniRiga}>
-        <button
-          type='button'
-          style={{ ...ui.btn, ...(spento ? ui.btnDisabilitato : {}) }}
+        <BottoneConMenu
+          opzioni={opzioniNotifica(notificaFallita, emailConfigurata)}
+          valore={modo}
+          onCambia={setModo}
           onClick={invia}
           disabled={spento}
           title={motivo}
-        >
-          {inCorso ? 'Invio...' : 'Invia per email'}
-        </button>
+          inCorso={inCorso}
+          testoInCorso='Invio...'
+        />
       </div>
-      {emailConfigurata === false && <p style={styles.nota}>{MOTIVO_EMAIL_NON_CONFIGURATA}.</p>}
-    </div>
-  );
-}
-
-/**
- * Dopo una notifica non consegnata (spec 019, S3): Riprova, o Invia per email
- * all'indirizzo della scheda, modificabile. Nel passo finale dell'emissione e
- * nella finestra Invia della riga. Dopo una Riprova riuscita l'invio per email
- * resta (spec 020, R12): la notifica può risultare partita e non arrivare.
- */
-export function AzioniNotificaNonConsegnata({ api, documento, emailProposta, emailConfigurata, onInviata }: {
-  api: Api;
-  documento: DaInviare;
-  emailProposta: string;
-  emailConfigurata: boolean | null;
-  onInviata: (invio: UltimoInvio) => void;
-}) {
-  const [inCorso, setInCorso] = useState(false);
-  const [riuscita, setRiuscita] = useState(false);
-  const [errore, setErrore] = useState('');
-
-  const riprova = async () => {
-    setInCorso(true);
-    setErrore('');
-    try {
-      const invio = await inviaUna(api, { ...documento, canale_invio: 'push' });
-      onInviata(invio);
-      if (invio.esito === 'errore') setErrore(invio.errore ?? 'Invio non riuscito');
-      else setRiuscita(true);
-    } catch (e) {
-      setErrore(messaggioErrore(e));
-    } finally {
-      setInCorso(false);
-    }
-  };
-
-  return (
-    <div style={styles.nonConsegnata}>
-      {errore && <Avviso tipo='errore' messaggio={errore} onChiudi={() => setErrore('')} />}
-      {riuscita ? (
-        <p style={{ ...styles.riga, margin: 0, color: theme.success }}>Notifica inviata di nuovo.</p>
-      ) : (
-        <div style={styles.azioniRiga}>
-          <button
-            type='button'
-            style={{ ...ui.btnSecondary, ...(inCorso ? ui.btnDisabilitato : {}) }}
-            onClick={riprova}
-            disabled={inCorso}
-          >
-            {inCorso ? 'Invio...' : 'Riprova la notifica'}
-          </button>
-        </div>
-      )}
-      <InvioPerEmail
-        api={api}
-        documento={documento}
-        emailProposta={emailProposta}
-        emailConfigurata={emailConfigurata}
-        aperto={!riuscita}
-        key={riuscita ? 'dopo-riprova' : 'non-consegnata'}
-        onInviata={onInviata}
-      />
     </div>
   );
 }
 
 /**
  * (Re)invio di una ricevuta. Per email, con l'indirizzo proposto e
- * modificabile (spec 017, S4); come notifica, senza niente da scrivere, e
- * dopo una notifica non consegnata con Riprova / Invia per email (spec 019).
- * Come notifica c'è sempre anche la via dell'email, dietro un link (spec 020).
+ * modificabile (spec 017, S4). Come notifica, con il bottone con menu Invia la
+ * notifica (o Riprova la notifica, dopo una non consegnata) / Invia per email,
+ * solo per quella volta (spec 019 S3, spec 020).
  */
 export function ModaleInvio({ api, documento, emailConfigurata, onInviata, onChiudi }: {
   api: Api;
@@ -208,37 +170,27 @@ export function ModaleInvio({ api, documento, emailConfigurata, onInviata, onChi
   const [inCorso, setInCorso] = useState(false);
   const [errore, setErrore] = useState('');
   // L'ultimo tentativo visto da questa finestra: dopo una notifica non
-  // consegnata qui dentro, compaiono Riprova e Invia per email.
+  // consegnata qui dentro, il bottone diventa Riprova la notifica.
   const [ultimo, setUltimo] = useState(documento.ultimo_invio);
+  const [modo, setModo] = useState<ModoNotifica>('notifica');
   const codice = codiceRicevuta(documento.anno, documento.numero);
   const pulito = destinatario.trim();
   const perNotifica = documento.canale_invio === 'push';
+  // Con la notifica scelta non serve un indirizzo; con l'email (unica via, o
+  // scelta dal menu per questa volta) sì.
+  const perEmail = !perNotifica || modo === 'email';
+  const fallita = perNotifica && notificaNonConsegnata(ultimo);
   const gia = ultimo?.esito === 'inviato' ? ultimo : null;
-
-  // Dopo una notifica non consegnata (all'apertura o premendo Invia la
-  // notifica) la finestra passa a Riprova / Invia per email, e ci resta: si
-  // chiude solo con l'email partita, mentre una Riprova riuscita la lascia
-  // aperta con l'email ancora a portata (spec 020, R12).
-  const [nonConsegnata, setNonConsegnata] = useState(perNotifica && notificaNonConsegnata(ultimo));
-  const registra = (invio: UltimoInvio) => {
-    setUltimo(invio);
-    onInviata(invio);
-    if (invio.esito === 'inviato') onChiudi();
-    if (notificaNonConsegnata(invio)) setNonConsegnata(true);
-  };
-  const registraDopoNonConsegnata = (invio: UltimoInvio) => {
-    setUltimo(invio);
-    onInviata(invio);
-    if (invio.esito === 'inviato' && invio.canale === 'email') onChiudi();
-  };
 
   const invia = async () => {
     setInCorso(true);
     setErrore('');
     try {
-      const invio = await inviaUna(api, documento, perNotifica ? undefined : pulito);
-      registra(invio);
-      if (invio.esito === 'errore' && !notificaNonConsegnata(invio)) setErrore(invio.errore ?? 'Invio non riuscito');
+      const invio = await inviaUna(api, documento, perEmail ? pulito : undefined, perNotifica && perEmail);
+      setUltimo(invio);
+      onInviata(invio);
+      if (invio.esito === 'inviato') onChiudi();
+      else if (!notificaNonConsegnata(invio)) setErrore(invio.errore ?? 'Invio non riuscito');
     } catch (e) {
       setErrore(messaggioErrore(e));
     } finally {
@@ -246,29 +198,11 @@ export function ModaleInvio({ api, documento, emailConfigurata, onInviata, onChi
     }
   };
 
-  // Notifica non consegnata: le azioni sono nel corpo, il piede ha solo Chiudi.
-  if (nonConsegnata && ultimo) {
-    return (
-      <Modal
-        title={`Invia la ricevuta ${codice}`}
-        width={440}
-        onClose={onChiudi}
-        footer={<button type='button' style={ui.btnSecondary} onClick={onChiudi}>Chiudi</button>}
-      >
-        <p style={styles.riga}><strong>{documento.intestatario}</strong> — {documento.causale}</p>
-        <p style={{ ...styles.riga, color: notificaNonConsegnata(ultimo) ? theme.danger : theme.success }}>{descriviInvio(ultimo)}</p>
-        <AzioniNotificaNonConsegnata
-          api={api}
-          documento={documento}
-          emailProposta={documento.email_proposta ?? ''}
-          emailConfigurata={emailConfigurata}
-          onInviata={registraDopoNonConsegnata}
-        />
-      </Modal>
-    );
-  }
-
-  const spento = inCorso || (!perNotifica && (!indirizzoValido(pulito) || !emailConfigurata));
+  const motivo = perEmail
+    ? (emailConfigurata === false ? MOTIVO_EMAIL_NON_CONFIGURATA : motivoIndirizzo(pulito))
+    : undefined;
+  // Finché non si sa se la casella è configurata (null) l'email non parte.
+  const spento = !!motivo || (perEmail && !emailConfigurata);
 
   return (
     <Modal
@@ -278,36 +212,45 @@ export function ModaleInvio({ api, documento, emailConfigurata, onInviata, onChi
       footer={
         <>
           <button type='button' style={ui.btnSecondary} onClick={onChiudi} disabled={inCorso}>Annulla</button>
-          <button
-            type='button'
-            style={{ ...ui.btn, ...(spento ? ui.btnDisabilitato : {}) }}
-            onClick={invia}
-            disabled={spento}
-            title={!perNotifica && emailConfigurata === false ? MOTIVO_EMAIL_NON_CONFIGURATA : undefined}
-          >
-            {inCorso ? 'Invio...' : perNotifica ? 'Invia la notifica' : 'Invia'}
-          </button>
+          {perNotifica ? (
+            <BottoneConMenu
+              opzioni={opzioniNotifica(fallita, emailConfigurata)}
+              valore={modo}
+              onCambia={setModo}
+              onClick={invia}
+              disabled={spento}
+              title={motivo}
+              inCorso={inCorso}
+              testoInCorso='Invio...'
+            />
+          ) : (
+            <button
+              type='button'
+              style={{ ...ui.btn, ...(inCorso || spento ? ui.btnDisabilitato : {}) }}
+              onClick={invia}
+              disabled={inCorso || spento}
+              title={emailConfigurata === false ? MOTIVO_EMAIL_NON_CONFIGURATA : undefined}
+            >
+              {inCorso ? 'Invio...' : 'Invia'}
+            </button>
+          )}
         </>
       }
     >
       {errore && <Avviso tipo='errore' messaggio={errore} onChiudi={() => setErrore('')} />}
       <p style={styles.riga}><strong>{documento.intestatario}</strong> — {documento.causale}</p>
+      {fallita && ultimo && <p style={{ ...styles.riga, color: theme.danger }}>{descriviInvio(ultimo)}</p>}
       {gia && (
         <p style={styles.gia}>
-          {descriviInvio(gia)}: premendo Invia {gia.canale === 'push' ? 'parte una seconda notifica' : 'parte una seconda email'}.
+          {descriviInvio(gia)}: premendo {!perNotifica
+            ? (gia.canale === 'push' ? 'Invia parte un\'email' : 'Invia parte una seconda email')
+            : perEmail ? 'Invia per email la ricevuta arriva anche per email' : 'Invia la notifica parte una seconda notifica'}.
         </p>
       )}
-      {perNotifica ? (
-        <>
-          <p style={styles.riga}>La ricevuta arriva al socio come ha scelto: non serve un indirizzo.</p>
-          <InvioPerEmail
-            api={api}
-            documento={documento}
-            emailProposta={documento.email_proposta ?? ''}
-            emailConfigurata={emailConfigurata}
-            onInviata={registra}
-          />
-        </>
+      {perNotifica && !perEmail ? (
+        <p style={styles.riga}>La ricevuta arriva al socio come ha scelto: non serve un indirizzo.</p>
+      ) : perNotifica ? (
+        <CampoEmailUnaVolta valore={destinatario} onCambia={setDestinatario} />
       ) : (
         <label style={styles.campo}>
           Invia a
@@ -505,7 +448,4 @@ const styles: Record<string, CSSProperties> = {
   elenco: { margin: '0 0 12px', paddingLeft: 20, fontSize: 13, lineHeight: 1.6, maxHeight: 240, overflowY: 'auto', overflowWrap: 'anywhere' },
   nonConsegnata: { display: 'flex', flexDirection: 'column', gap: 12 },
   azioniRiga: { display: 'flex', gap: 8, flexWrap: 'wrap' },
-  // Il link che apre l'invio per email: testo, non un bottone pieno, perché
-  // è la via di riserva e non un'alternativa alla pari (spec 020).
-  link: { background: 'none', border: 'none', padding: 0, color: theme.primary, fontSize: 13, textDecoration: 'underline', cursor: 'pointer', textAlign: 'left', alignSelf: 'flex-start' },
 };
