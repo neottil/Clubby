@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { useControlloForm } from '../hooks/useControlloForm';
+import { CAMPO_FONT, ui } from '../styles/ui';
 import { useAuth } from '../auth/AuthContext';
 import PasswordInput from '../components/PasswordInput';
 import Avviso from '../components/Avviso';
@@ -23,13 +25,23 @@ export default function CambioPasswordPage() {
   const [conferma, setConferma] = useState('');
   const [errore, setErrore] = useState('');
 
+  // Controllo all'invio, con il messaggio sotto il campo (spec 022, R26):
+  // il bottone resta attivo anche a campi vuoti (R29), come nella pagina di
+  // accesso.
+  const controllo = useControlloForm({
+    attuale: attuale ? null : 'Scrivi la password temporanea che hai ricevuto.',
+    nuova: nuova.length >= LUNGHEZZA_MINIMA_PASSWORD ? null : `Scegli una password di almeno ${LUNGHEZZA_MINIMA_PASSWORD} caratteri.`,
+    conferma: !conferma ? 'Riscrivi la nuova password.' : conferma !== nuova ? 'Le due password non coincidono.' : null,
+  });
+
+  const messaggio = (nome: 'attuale' | 'nuova' | 'conferma') => controllo.errori[nome] && (
+    <p id={`${controllo.id(nome)}-errore`} style={{ ...ui.erroreCampo, margin: '-8px 0 12px' }}>{controllo.errori[nome]}</p>
+  );
+
   const invia = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrore('');
-    if (nuova !== conferma) {
-      setErrore('Le due password non coincidono');
-      return;
-    }
+    if (isLoading || !controllo.valido()) return;
     try {
       await cambiaPassword(attuale, nuova);
     } catch (err) {
@@ -39,7 +51,7 @@ export default function CambioPasswordPage() {
 
   return (
     <div style={styles.container}>
-      <form style={styles.card} onSubmit={invia}>
+      <form style={styles.card} onSubmit={invia} noValidate>
         <h1 style={styles.title}>Imposta una nuova password</h1>
         <p style={styles.subtitle}>
           Stai usando una password temporanea. Scegline una tua per continuare.
@@ -49,26 +61,29 @@ export default function CambioPasswordPage() {
 
         <label style={styles.label}>
           Password temporanea
-          <PasswordInput value={attuale} onChange={setAttuale} autoComplete='current-password' />
+          <PasswordInput {...controllo.attributi('attuale', true)} value={attuale} onChange={setAttuale} autoComplete='current-password' />
         </label>
+        {messaggio('attuale')}
         <label style={styles.label}>
           Nuova password
-          <PasswordInput value={nuova} onChange={setNuova} autoComplete='new-password' />
+          <PasswordInput {...controllo.attributi('nuova', true)} value={nuova} onChange={setNuova} autoComplete='new-password' />
         </label>
+        {messaggio('nuova')}
         <label style={styles.label}>
           Conferma nuova password
-          <PasswordInput value={conferma} onChange={setConferma} autoComplete='new-password' />
+          <PasswordInput {...controllo.attributi('conferma', true)} value={conferma} onChange={setConferma} autoComplete='new-password' />
         </label>
+        {messaggio('conferma')}
         {/* Come nel form di registrazione, il promemoria sparisce quando il
             requisito è soddisfatto invece di restare lì a rimproverare. */}
-        {nuova.length < LUNGHEZZA_MINIMA_PASSWORD && (
+        {nuova.length < LUNGHEZZA_MINIMA_PASSWORD && !controllo.errori.nuova && (
           <p style={styles.aiuto}>Almeno {LUNGHEZZA_MINIMA_PASSWORD} caratteri.</p>
         )}
 
         <button
           style={styles.button}
           type='submit'
-          disabled={isLoading || !attuale || !nuova || !conferma}
+          disabled={isLoading}
         >
           {isLoading ? 'Attendi...' : 'Salva la nuova password'}
         </button>
@@ -82,7 +97,7 @@ export default function CambioPasswordPage() {
 
 const styles: Record<string, React.CSSProperties> = {
   container: {
-    minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center',
+    minHeight: '100dvh', display: 'flex', alignItems: 'center', justifyContent: 'center',
     background: '#f5f5f5', padding: 16,
   },
   card: {
@@ -95,7 +110,7 @@ const styles: Record<string, React.CSSProperties> = {
   label: { display: 'block', fontSize: 13, color: '#555', fontWeight: 500, marginBottom: 12 },
   input: {
     display: 'block', width: '100%', marginTop: 4, padding: '10px 12px',
-    borderRadius: 6, border: '1px solid #ddd', fontSize: 15, boxSizing: 'border-box',
+    borderRadius: 6, border: '1px solid #ddd', fontSize: CAMPO_FONT, boxSizing: 'border-box',
   },
   aiuto: { fontSize: 12, color: '#777', margin: '0 0 12px' },
   button: {

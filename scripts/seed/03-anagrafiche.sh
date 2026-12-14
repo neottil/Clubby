@@ -71,20 +71,20 @@ echo "  7 account creati (1 amministratore, 2 istruttori, 4 soci)."
 # produrrebbe il collegamento fatto dal pannello, che copia l'email
 # dell'account sul socio.
 echo "▶ Creo le schede socio..."
-SOCIO_ISTR1=$(crea_socio "$NOME_ISTR1"   "$COGNOME_ISTR1"   "$EMAIL_ISTR1"      '+39 333 1000001' 36 "$ID_ISTR1")
-SOCIO_ISTR2=$(crea_socio "$NOME_ISTR2"   "$COGNOME_ISTR2"   "$EMAIL_ISTR2"      '+39 333 1000002' 24 "$ID_ISTR2")
-SOCIO_1=$(crea_socio     "$NOME_SOCIO1"  "$COGNOME_SOCIO1"  "$EMAIL_SOCIO1"     '+39 333 1000003' 8  "$ID_SOCIO1")
-SOCIO_2=$(crea_socio     "$NOME_SOCIO2"  "$COGNOME_SOCIO2"  "$EMAIL_SOCIO2"     '+39 333 1000004' 5  "$ID_SOCIO2")
-SOCIO_3=$(crea_socio     "$NOME_SOCIO3"  "$COGNOME_SOCIO3"  "$EMAIL_SOCIO3"     '+39 333 1000005' 12 "$ID_SOCIO3")
+SOCIO_ISTR1=$(crea_socio "$NOME_ISTR1"   "$COGNOME_ISTR1"   "$EMAIL_ISTR1"      '+393331000001'   36 "$ID_ISTR1")
+SOCIO_ISTR2=$(crea_socio "$NOME_ISTR2"   "$COGNOME_ISTR2"   "$EMAIL_ISTR2"      '+393331000002'   24 "$ID_ISTR2")
+SOCIO_1=$(crea_socio     "$NOME_SOCIO1"  "$COGNOME_SOCIO1"  "$EMAIL_SOCIO1"     '+393331000003'   8  "$ID_SOCIO1")
+SOCIO_2=$(crea_socio     "$NOME_SOCIO2"  "$COGNOME_SOCIO2"  "$EMAIL_SOCIO2"     '+393331000004'   5  "$ID_SOCIO2")
+SOCIO_3=$(crea_socio     "$NOME_SOCIO3"  "$COGNOME_SOCIO3"  "$EMAIL_SOCIO3"     '+393331000005'   12 "$ID_SOCIO3")
 # Vitali ha un account ma NON un voucher: paga gli incontri a parte. È il caso
 # della spec 004 — un socio che non compra credito arriva alle proprie ricevute
 # solo dalla riga dell'incontro, e senza un account con cui entrare quel
 # percorso non si potrebbe provare.
-SOCIO_4=$(crea_socio     "$NOME_SOCIO4"  "$COGNOME_SOCIO4"  "$EMAIL_SOCIO4"     '+39 333 1000006' 18 "$ID_SOCIO4")
+SOCIO_4=$(crea_socio     "$NOME_SOCIO4"  "$COGNOME_SOCIO4"  "$EMAIL_SOCIO4"     '+393331000006'   18 "$ID_SOCIO4")
 # Greco: scheda senza account, per il collegamento manuale dalle Impostazioni.
 # L'id non serve a nessuno più sotto — non ha né voucher né incontri — ma va
 # comunque scartato, o finirebbe a schermo in mezzo ai messaggi.
-crea_socio "$NOME_GEST" "$COGNOME_GEST" "$EMAIL_GESTIONALE" '+39 333 1000007' 2 > /dev/null
+crea_socio "$NOME_GEST" "$COGNOME_GEST" "$EMAIL_GESTIONALE" '+393331000007'   2 > /dev/null
 echo "  7 schede create (una senza account)."
 
 # ------------------------------------------------------------

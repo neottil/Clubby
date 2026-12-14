@@ -11,8 +11,11 @@
  * caricato la configurazione.
  *
  * Default allineati ai colori del logo (frontend/public/logo.svg, "clubby"):
- * corallo #FF6B4A (badge, bottoni), carbone #2E2A26 (wordmark/accento persone),
- * oro #F5C36B (accento persone).
+ * carbone #2E2A26 (wordmark/accento persone) e oro #F5C36B (accento persone)
+ * per la barra di navigazione. Il primario è il corallo del logo scurito
+ * (#B84D35 invece di #FF6B4A), e successo e pericolo sono le tonalità scure
+ * (spec 022): il testo bianco sul corallo del logo arrivava a 2,8:1, e il verde
+ * #16a34a a 3,3:1 su bianco, sotto il 4,5:1 di WCAG AA.
  */
 import { config } from './config';
 
@@ -21,10 +24,10 @@ function colore(valore: string | undefined, predefinito: string): string {
 }
 
 export const theme = {
-  primary:     colore(config.tema.primary, '#FF6B4A'),     // bottoni, link attivi, evidenze
+  primary:     colore(config.tema.primary, '#B84D35'),     // bottoni, link attivi, evidenze
   primaryText: colore(config.tema.primaryText, '#ffffff'), // testo sopra il colore primario
-  danger:      colore(config.tema.danger, '#dc2626'),      // importi negativi, azioni distruttive
-  success:     colore(config.tema.success, '#16a34a'),     // importi positivi, conferme
+  danger:      colore(config.tema.danger, '#b91c1c'),      // importi negativi, azioni distruttive
+  success:     colore(config.tema.success, '#15803d'),     // importi positivi, conferme
   navBg:       colore(config.tema.navBg, '#2E2A26'),       // sfondo della barra di navigazione
   navText:     colore(config.tema.navText, '#F5C36B'),     // testo della barra di navigazione
 } as const;

@@ -42,7 +42,7 @@ export default function RiquadroGruppo({
 
   return (
     <section style={styles.riquadro} aria-label={"Soci dell'incontro di gruppo"}>
-      <h3 style={styles.formTitle}>Gruppo</h3>
+      <h2 style={styles.formTitle}>Gruppo</h2>
       {esito && <Avviso tipo='errore' messaggio={esito} onChiudi={onChiudiEsito} />}
 
       {riepilogo ? (
@@ -97,6 +97,7 @@ export default function RiquadroGruppo({
 
       <div style={styles.formActions}>
         <button
+          type='button'
           style={{ ...styles.btn, ...(quanti === 0 ? styles.btnDisabilitato : {}) }}
           onClick={onSalva}
           disabled={quanti === 0 || inCorso}

@@ -1,0 +1,37 @@
+meta {
+  name: Archivio zip delle ricevute
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{base_url}}/api/documenti/archivio
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token_admin}}
+}
+
+body:json {
+  {
+    "anno": 2026,
+    "mese": 3
+  }
+}
+
+docs {
+  Solo admin, modulo ricevute (spec 021). Risponde con uno zip: i PDF
+  conservati delle ricevute (ricevuta_<anno>_<numero>.pdf, in ordine di
+  numero) più elenco.csv (Numero;Data;Intestatario;Causale;Importo;File, per
+  Excel in italiano). Bruno mostra i byte: per salvarlo, "Save response".
+
+  Due forme del corpo, mescolarle è un 400:
+  - { "ids": ["<uuid>", ...] }: le ricevute indicate, al più 1000;
+  - { "anno": 2026, "mese": 3, "socio_id": "<uuid>" }: mese e socio_id
+    facoltativi; con socio_id le sole ricevute di quel socio, senza le libere.
+
+  404 se una ricevuta o il socio non esistono, o se il periodo non ha
+  ricevute ("Nessuna ricevuta emessa in marzo 2026").
+}

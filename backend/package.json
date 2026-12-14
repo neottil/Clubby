@@ -1,6 +1,6 @@
 {
   "name": "clubby-backend",
-  "version": "3.4.0",
+  "version": "3.5.0",
   "description": "Clubby API",
   "type": "module",
   "scripts": {
@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "dotenv": "^16.4.7",
+    "fflate": "^0.8.4",
     "jose": "^5.9.6",
     "n2words": "^6.2.0",
     "nodemailer": "^10.6.1",

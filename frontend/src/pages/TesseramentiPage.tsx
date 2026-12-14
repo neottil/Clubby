@@ -14,7 +14,7 @@
  * Impostazioni.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import {
   createApiClient, DIMENSIONE_PAGINA,
@@ -31,7 +31,9 @@ import IntestazioneOrdinabile from '../components/IntestazioneOrdinabile';
 import ApriRicevuta from '../components/ApriRicevuta';
 import BottoneIcona from '../components/BottoneIcona';
 import { Check, History, IdCard, Pencil, Plus, X } from 'lucide-react';
-import { euro, dataIso, oggiIso } from '../utils/formato';
+import { euro, dataIso, dataItaliana, oggiIso, importoInCampo, leggiImporto } from '../utils/formato';
+import Campo from '../components/Campo';
+import { useControlloForm, inviatoDaBottoneDiInvio } from '../hooks/useControlloForm';
 import Modal from '../components/Modal';
 import { config } from '../config';
 import { ui } from '../styles/ui';
@@ -111,7 +113,7 @@ function MioTesseramento() {
 
   return (
     <div style={styles.page}>
-      <h2 style={styles.title}>Il mio tesseramento</h2>
+      <h1 style={styles.title}>Il mio tesseramento</h1>
       {errore && <Avviso tipo='errore' messaggio={errore} onChiudi={() => setErrore('')} />}
 
       {rinnovi === null ? (
@@ -221,10 +223,11 @@ function TesseramentiAdmin() {
   const apriRinnovo = (riga: Riga) => {
     const base = riga.scadenza && riga.scadenza > oggi ? riga.scadenza : oggi;
     setErroreRinnovo('');
+    controlloRinnovo.azzera();
     // Il numero parte vuoto e non dal tesseramento precedente: a ogni rinnovo
     // il socio riceve una tessera nuova, con un numero nuovo.
     setRinnovo({
-      riga, data_rinnovo: oggi, scadenza: aggiungiAnno(base), importo: quota.toFixed(2),
+      riga, data_rinnovo: oggi, scadenza: aggiungiAnno(base), importo: importoInCampo(quota),
       numero_tessera: '',
     });
   };
@@ -238,7 +241,7 @@ function TesseramentiAdmin() {
         socio_id: rinnovo.riga.socio_id,
         data_rinnovo: rinnovo.data_rinnovo,
         scadenza: rinnovo.scadenza,
-        importo: Number(rinnovo.importo),
+        importo: leggiImporto(rinnovo.importo) ?? 0,
         numero_tessera: rinnovo.numero_tessera.trim(),
       });
       setSuccessMsg(rinnovo.riga.stato === 'mai'
@@ -287,16 +290,45 @@ function TesseramentiAdmin() {
     }
   };
 
-  const numeroPresente = rinnovo !== null && rinnovo.numero_tessera.trim() !== '';
-  const importoValido = rinnovo !== null && rinnovo.importo !== '' && Number(rinnovo.importo) >= 0;
-  const rinnovoCompleto = numeroPresente && !!rinnovo?.data_rinnovo && !!rinnovo?.scadenza && importoValido;
-  const confermaDisabilitata = saving || !rinnovoCompleto;
+  // Controllo dei campi all'invio (spec 022, R26–R27): il bottone di
+  // conferma non si spegne più per un campo mancante (R29).
+  const minScadenza = rinnovo
+    ? (rinnovo.riga.scadenza && rinnovo.riga.scadenza > rinnovo.data_rinnovo ? rinnovo.riga.scadenza : rinnovo.data_rinnovo)
+    : '';
+  const controlloRinnovo = useControlloForm({
+    numero: rinnovo && rinnovo.numero_tessera.trim() === '' ? 'Scrivi il numero stampato sulla tessera.' : null,
+    data: !rinnovo ? null
+      : !rinnovo.data_rinnovo ? 'Scegli la data del rinnovo.'
+      : primaDataAperta && rinnovo.data_rinnovo < primaDataAperta ? `L'anno di questa data è chiuso: scegli una data dal ${dataItaliana(primaDataAperta)}.`
+      : null,
+    scadenza: !rinnovo ? null
+      : !rinnovo.scadenza ? 'Scegli la nuova scadenza.'
+      : minScadenza && rinnovo.scadenza < minScadenza ? `La nuova scadenza non può essere prima del ${dataItaliana(minScadenza)}.`
+      : null,
+    quota: !rinnovo || leggiImporto(rinnovo.importo) !== null ? null
+      : rinnovo.importo.trim() === '' ? 'Scrivi la quota (0 se il socio non paga).'
+      : 'Scrivi un importo come 25,00, con al più due decimali.',
+  });
+  const inviaRinnovo = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!inviatoDaBottoneDiInvio(e) || saving || !controlloRinnovo.valido()) return;
+    void confermaRinnovo();
+  };
+
+  const controlloCorrezione = useControlloForm({
+    numero: correzione && correzione.numero.trim() === '' ? 'Scrivi il numero di tessera.' : null,
+  });
+  const inviaCorrezione = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!inviatoDaBottoneDiInvio(e) || saving || !controlloCorrezione.valido()) return;
+    void confermaCorrezione();
+  };
 
   if (!elenco.caricato && !error) return <div style={styles.loading}>Caricamento...</div>;
 
   return (
     <div style={styles.page}>
-      <h2 style={styles.title}>Tesseramenti</h2>
+      <h1 style={styles.title}>Tesseramenti</h1>
       <p style={styles.hint}>
         Scadenza del tesseramento di ogni socio. Il rinnovo registra la quota, proposta dal valore
         configurato nella pagina Impostazioni ({euro(quota)}): non tocca il voucher{config.moduli.ricevute && ' e compare fra le voci in Ricevute'}.
@@ -304,9 +336,12 @@ function TesseramentiAdmin() {
       {error && <Avviso tipo='errore' messaggio={error} onChiudi={() => setError('')} />}
       {successMsg && <Avviso tipo='successo' messaggio={successMsg} onChiudi={() => setSuccessMsg('')} />}
 
-      <div style={styles.filterRow}>
+      <search style={styles.filterRow}>
         <input
+          type='search'
           style={styles.filterInput}
+          aria-label='Cerca soci per cognome o nome'
+          autoCorrect='off' autoCapitalize='off' spellCheck={false}
           placeholder='Cerca per cognome o nome...'
           value={filtro}
           onChange={e => setFiltro(e.target.value)}
@@ -322,7 +357,7 @@ function TesseramentiAdmin() {
             <option key={s} value={s}>{STATI[s].etichetta} ({conteggi[s]})</option>
           ))}
         </select>
-      </div>
+      </search>
 
       <TableScroll>
         <table style={{ ...styles.table, opacity: elenco.loading ? 0.55 : 1 }} aria-busy={elenco.loading}>
@@ -376,11 +411,11 @@ function TesseramentiAdmin() {
         <Modal
           title={`${rinnovo.riga.stato === 'mai' ? 'Nuovo tesseramento' : 'Rinnova tesseramento'} - ${rinnovo.riga.socioNome}`}
           onClose={() => setRinnovo(null)}
+          onSubmit={inviaRinnovo}
           footer={
             <>
               <BottoneIcona icona={X} etichetta='Annulla' onClick={() => setRinnovo(null)} />
-              <button style={{ ...styles.btn, ...(confermaDisabilitata ? styles.btnDisabilitato : {}) }}
-                onClick={confermaRinnovo} disabled={confermaDisabilitata}>
+              <button type='submit' style={{ ...styles.btn, ...(saving ? styles.btnDisabilitato : {}) }} disabled={saving}>
                 {saving ? 'Salvataggio...' : rinnovo.riga.stato === 'mai' ? 'Conferma tesseramento' : 'Conferma rinnovo'}
               </button>
             </>
@@ -392,38 +427,41 @@ function TesseramentiAdmin() {
               : 'Primo tesseramento del socio.'}
           </p>
           {erroreRinnovo && <Avviso tipo='errore' messaggio={erroreRinnovo} onChiudi={() => setErroreRinnovo('')} />}
-          <div style={styles.field}>
-            <label style={styles.label} htmlFor='numero-tessera'>Numero di tessera *</label>
-            <input id='numero-tessera' type='text' value={rinnovo.numero_tessera}
-              style={styles.input}
-              maxLength={LUNGHEZZA_NUMERO_TESSERA} required aria-required='true'
-              aria-describedby='numero-tessera-nota'
-              onChange={e => setRinnovo({ ...rinnovo, numero_tessera: e.target.value })} />
-            {/* Il pulsante di conferma resta spento finché il numero manca: la
-                nota dice perché, invece di lasciarlo indovinare. */}
-            <p id='numero-tessera-nota' style={styles.hintCampo}>
-              Il numero stampato sulla tessera consegnata al socio.{!numeroPresente && ' Obbligatorio per confermare.'}
-            </p>
-          </div>
-          <div style={styles.field}>
-            <label style={styles.label} htmlFor='data-rinnovo'>Data del rinnovo</label>
-            <input id='data-rinnovo' type='date' style={styles.input} value={rinnovo.data_rinnovo} min={primaDataAperta}
-              onChange={e => setRinnovo({ ...rinnovo, data_rinnovo: e.target.value })} />
-          </div>
-          <div style={styles.field}>
-            <label style={styles.label} htmlFor='nuova-scadenza'>Nuova scadenza</label>
-            <input id='nuova-scadenza' type='date' style={styles.input} value={rinnovo.scadenza}
-              min={rinnovo.riga.scadenza && rinnovo.riga.scadenza > rinnovo.data_rinnovo ? rinnovo.riga.scadenza : rinnovo.data_rinnovo}
-              onChange={e => setRinnovo({ ...rinnovo, scadenza: e.target.value })} />
-          </div>
-          <div style={styles.field}>
-            <label style={styles.label} htmlFor='quota-rinnovo'>Quota (€)</label>
-            <input id='quota-rinnovo' type='number' step='0.01' min='0' style={styles.input} value={rinnovo.importo}
-              onChange={e => setRinnovo({ ...rinnovo, importo: e.target.value })} />
-            <p style={styles.hintCampo}>
-              {config.moduli.ricevute && 'Compare fra le voci in Ricevute. '}Non viene scalata dal voucher.
-            </p>
-          </div>
+          <Campo
+            controllo={controlloRinnovo} nome='numero' etichetta='Numero di tessera' obbligatorio
+            sotto={<p id='numero-tessera-nota' style={styles.hintCampo}>Il numero stampato sulla tessera consegnata al socio.</p>}
+          >
+            {attributi => (
+              <input
+                {...attributi}
+                aria-describedby={[attributi['aria-describedby'], 'numero-tessera-nota'].filter(Boolean).join(' ')}
+                type='text' autoComplete='off' value={rinnovo.numero_tessera}
+                style={styles.input} maxLength={LUNGHEZZA_NUMERO_TESSERA}
+                onChange={e => setRinnovo({ ...rinnovo, numero_tessera: e.target.value })}
+              />
+            )}
+          </Campo>
+          <Campo controllo={controlloRinnovo} nome='data' etichetta='Data del rinnovo' obbligatorio>
+            {attributi => (
+              <input {...attributi} type='date' style={styles.input} value={rinnovo.data_rinnovo} min={primaDataAperta}
+                onChange={e => setRinnovo({ ...rinnovo, data_rinnovo: e.target.value })} />
+            )}
+          </Campo>
+          <Campo controllo={controlloRinnovo} nome='scadenza' etichetta='Nuova scadenza' obbligatorio>
+            {attributi => (
+              <input {...attributi} type='date' style={styles.input} value={rinnovo.scadenza} min={minScadenza}
+                onChange={e => setRinnovo({ ...rinnovo, scadenza: e.target.value })} />
+            )}
+          </Campo>
+          <Campo
+            controllo={controlloRinnovo} nome='quota' etichetta='Quota (€)' obbligatorio
+            sotto={<p style={styles.hintCampo}>{config.moduli.ricevute && 'Compare fra le voci in Ricevute. '}Non viene scalata dal voucher.</p>}
+          >
+            {attributi => (
+              <input {...attributi} type='text' inputMode='decimal' autoComplete='off' style={styles.input} value={rinnovo.importo}
+                onChange={e => setRinnovo({ ...rinnovo, importo: e.target.value })} />
+            )}
+          </Campo>
         </Modal>
       )}
 
@@ -457,23 +495,25 @@ function TesseramentiAdmin() {
                       <td style={styles.td}>{dataIso(t.scadenza)}</td>
                       <td style={{ ...styles.td, whiteSpace: 'nowrap' }}>
                         {correzione?.id === t.id ? (
-                          <>
+                          <form noValidate onSubmit={inviaCorrezione} aria-label='Numero di tessera'>
                             <input
+                              {...controlloCorrezione.attributi('numero', true)}
                               aria-label='Numero di tessera'
+                              type='text' autoComplete='off'
                               style={styles.inputTessera}
                               value={correzione.numero}
                               maxLength={LUNGHEZZA_NUMERO_TESSERA}
                               autoFocus
                               onChange={e => setCorrezione({ id: t.id, numero: e.target.value })}
                             />
-                            <BottoneIcona
-                              icona={Check}
-                              etichetta='Salva il numero di tessera'
-                              onClick={confermaCorrezione}
-                              disabled={saving || correzione.numero.trim() === ''}
-                            />
-                            <BottoneIcona icona={X} etichetta='Annulla la correzione' onClick={() => { setCorrezione(null); setErroreCorrezione(''); }} />
-                          </>
+                            <BottoneIcona icona={Check} etichetta='Salva il numero di tessera' invia disabled={saving} />
+                            <BottoneIcona icona={X} etichetta='Annulla la correzione' onClick={() => { setCorrezione(null); setErroreCorrezione(''); controlloCorrezione.azzera(); }} />
+                            {controlloCorrezione.errori.numero && (
+                              <p id={`${controlloCorrezione.id('numero')}-errore`} style={{ ...styles.erroreCampo, whiteSpace: 'normal' }}>
+                                {controlloCorrezione.errori.numero}
+                              </p>
+                            )}
+                          </form>
                         ) : (
                           <>
                             {t.numero_tessera ?? '—'}
@@ -517,8 +557,10 @@ const styles: Record<string, React.CSSProperties> = {
   title: { margin: '0 0 8px', fontSize: 22, fontWeight: 700 },
   hint: { color: '#666', fontSize: 13, margin: '0 0 20px', maxWidth: 760, lineHeight: 1.5 },
   hintCampo: { fontSize: 12, color: '#666', margin: '6px 0 0' },
-  filterInput: { flex: 1, minWidth: 220, maxWidth: 360, padding: '8px 12px', borderRadius: 6, border: '1px solid #ddd', fontSize: 14, boxSizing: 'border-box', minHeight: 40 },
-  inputTessera: { width: 110, padding: '6px 10px', borderRadius: 6, border: '1px solid #ddd', fontSize: 14, boxSizing: 'border-box', marginRight: 4 },
+  // Campi dagli stili condivisi (spec 022, R2): qui solo ciò che è proprio
+  // della pagina, la larghezza massima della ricerca e quella del numero.
+  filterInput: { ...ui.filterInput, minWidth: 220, maxWidth: 360, minHeight: 40 },
+  inputTessera: { ...ui.input, width: 110, padding: '6px 10px', marginRight: 4 },
   modalInfo: { fontSize: 14, color: '#444', margin: '0 0 16px' },
-  input: { width: '100%', padding: '8px 12px', borderRadius: 6, border: '1px solid #ddd', fontSize: 14, boxSizing: 'border-box', minHeight: 40 },
+  input: { ...ui.input, minHeight: 40 },
 };

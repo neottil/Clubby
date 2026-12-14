@@ -5,6 +5,7 @@ import PasswordInput from '../components/PasswordInput';
 import Avviso from '../components/Avviso';
 import { theme } from '../theme';
 import { messaggioErrore } from '../utils/errori';
+import { CAMPO_FONT } from '../styles/ui';
 
 type Modalita = 'accesso' | 'registrazione';
 
@@ -182,7 +183,7 @@ export default function LoginPage() {
 const styles: Record<string, React.CSSProperties> = {
   container: {
     // 56px = altezza della navbar del Layout, che c'è anche senza sessione.
-    minHeight: 'calc(100vh - 56px)',
+    minHeight: 'calc(100dvh - 56px)',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
@@ -206,7 +207,7 @@ const styles: Record<string, React.CSSProperties> = {
   label: { display: 'block', fontSize: 13, color: '#555', fontWeight: 500, marginBottom: 12 },
   input: {
     display: 'block', width: '100%', marginTop: 4, padding: '10px 12px',
-    borderRadius: 6, border: '1px solid #ddd', fontSize: 15, boxSizing: 'border-box',
+    borderRadius: 6, border: '1px solid #ddd', fontSize: CAMPO_FONT, boxSizing: 'border-box',
   },
   aiuto: { fontSize: 12, color: '#777', margin: '0 0 12px', textAlign: 'center' },
   // Tutta la riga è cliccabile, alta almeno 44px come gli altri controlli.

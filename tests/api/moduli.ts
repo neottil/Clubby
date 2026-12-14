@@ -32,6 +32,8 @@ export function rotteRicevute(socioId: string): Richiesta[] {
     // Invio per email (spec 017).
     ['POST', `/api/documenti/${NESSUNO}/invio`, { destinatario: 'nessuno@clubby.test' }],
     ['POST', '/api/impostazioni/email-prova', { destinatario: 'nessuno@clubby.test' }],
+    // Archivio zip delle ricevute (spec 021).
+    ['POST', '/api/documenti/archivio', { anno: 2026 }],
     // Notifiche push e preferenze del socio (spec 019).
     ['GET', '/api/push/chiave'],
     ['POST', '/api/push/iscrizioni', { endpoint: 'https://fcm.googleapis.com/fcm/send/x', keys: {} }],

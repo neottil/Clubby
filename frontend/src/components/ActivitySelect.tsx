@@ -1,7 +1,7 @@
-import SearchSelect from './SearchSelect';
+import SearchSelect, { type AttributiCampo } from './SearchSelect';
 import type { Attivita } from '../api/client';
 
-interface ActivitySelectProps {
+interface ActivitySelectProps extends AttributiCampo {
   options: Attivita[];
   /** Id dell'attività scelta, stringa vuota per "nessuna". */
   value: string;
@@ -12,7 +12,7 @@ interface ActivitySelectProps {
 }
 
 /** Select con ricerca per la scelta di un'attività di listino (vedi SearchSelect). */
-export default function ActivitySelect({ options, value, onChange, placeholder, resetLabel }: ActivitySelectProps) {
+export default function ActivitySelect({ options, value, onChange, placeholder, resetLabel, ...campo }: ActivitySelectProps) {
   return (
     <SearchSelect
       options={options}
@@ -23,6 +23,7 @@ export default function ActivitySelect({ options, value, onChange, placeholder, 
       placeholder={placeholder ?? 'Cerca attività...'}
       emptyLabel='Nessuna attività trovata'
       resetLabel={resetLabel}
+      {...campo}
     />
   );
 }

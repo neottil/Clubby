@@ -36,7 +36,7 @@ export default function ResocontiAdminPage() {
 
   return (
     <div style={styles.page}>
-      <h2 style={styles.title}>Resoconti</h2>
+      <h1 style={styles.title}>Resoconti</h1>
       {error && <Avviso tipo='errore' messaggio={error} onChiudi={() => setError('')} />}
 
       <div style={styles.scelta}>

@@ -6,6 +6,7 @@
  * intero invece del solo componente.
  */
 import { dataIso } from '../utils/formato';
+import { CAMPO_FONT } from '../styles/ui';
 import BottoneIcona from './BottoneIcona';
 import { CalendarX } from 'lucide-react';
 
@@ -103,7 +104,7 @@ const styles: Record<string, React.CSSProperties> = {
     padding: '8px 12px',
     borderRadius: 6,
     border: '1px solid #ddd',
-    fontSize: 14,
+    fontSize: CAMPO_FONT,
     minHeight: 40,
     boxSizing: 'border-box',
     background: '#fff',

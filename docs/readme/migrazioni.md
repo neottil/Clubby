@@ -48,3 +48,8 @@ Un indice non rientra nella regola: nessun codice lo nomina, e sostituirlo non c
 restituiscono. Per questo la `006_storico_per_anno.sql` (spec 015) elimina `idx_incontro_data` insieme alla
 creazione del suo sostituto `idx_incontro_data_creato`, eccezione dichiarata nella spec.
 
+Nemmeno una migrazione **di soli dati** rientra nella regola, se il codice precedente legge i dati nuovi
+come quelli vecchi: la `009_telefono_senza_spazi.sql` (spec 021) toglie spazi e separatori dai telefoni
+già salvati, che la release precedente mostra comunque come stringhe. È però irreversibile, quindi la
+spec riporta una query di anteprima da lanciare prima del Promote di un club.
+

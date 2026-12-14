@@ -13,6 +13,7 @@
  */
 
 import { BadRequestError, NotFoundError } from '../middleware/auth.js';
+import { telefonoDaRicerca } from '../util/telefono.js';
 import {
   collegaSocioAdAccount,
   disassociaViewer,
@@ -86,7 +87,12 @@ export async function listaUtentiPaginata(
   const { limit, offset } = limiteEOffset(options);
   const tutti = await listaUtenti(tokenChiamante);
 
+  // Una ricerca di sole cifre è (anche) un numero di telefono, senza spazi
+  // come è salvato e in qualunque punto (spec 021): la stessa regola
+  // dell'elenco dei soci, in soci.service.
+  const telefono = telefonoDaRicerca(options.q);
   const filtrati = tutti.filter(u =>
+    (telefono !== null && (u.telefono ?? '').includes(telefono)) ||
     corrispondeRicerca(`${u.cognome ?? ''} ${u.nome ?? ''} ${u.email} ${u.telefono ?? ''}`, options.q)
   );
   filtrati.sort((a, b) => {

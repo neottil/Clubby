@@ -431,6 +431,11 @@ export interface VociDocumentoQuery {
 }
 
 /** Filtri dell'elenco delle ricevute emesse. */
+/** Cosa mettere nello zip delle ricevute (spec 021): le indicate, o un periodo. */
+export type CriterioArchivio =
+  | { ids: string[] }
+  | { anno: number; mese?: number; socio_id?: string };
+
 export interface DocumentiQuery {
   socio_id?: string;
   da?: string;
@@ -838,6 +843,30 @@ export function createApiClient(token: string | null) {
       }
       const nome = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1];
       return { blob: await res.blob(), nomeFile: nome ?? 'ricevuta.pdf' };
+    },
+
+    /**
+     * Lo zip delle ricevute (spec 021, solo admin): quelle indicate, o quelle
+     * di un periodo (anno, mese facoltativo, socio facoltativo). Dentro, i PDF
+     * conservati ed elenco.csv. Binario come il PDF singolo, quindi fetch e
+     * blob; il nome del file viene dall'header, con un ripiego.
+     */
+    scaricaArchivio: async (criterio: CriterioArchivio): Promise<{ blob: Blob; nomeFile: string }> => {
+      const res = await fetch(`${config.apiBaseUrl}/api/documenti/archivio`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify(criterio),
+      });
+      if (!res.ok) {
+        let messaggio = 'Archivio non disponibile';
+        try { messaggio = (await res.json()).error ?? messaggio; } catch { /* corpo non JSON */ }
+        throw new ApiError(res.status, messaggio);
+      }
+      const nome = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1];
+      return { blob: await res.blob(), nomeFile: nome ?? 'ricevute.zip' };
     },
 
     // Tesseramenti (solo admin)

@@ -56,7 +56,7 @@ export default function InfoPage() {
   return (
     <div style={styles.page}>
       <div style={styles.card}>
-        <h2 style={styles.title}>Info</h2>
+        <h1 style={styles.title}>Info</h1>
         <VersionRow label='Frontend'   version={feVersion} />
         <VersionRow label='Backend'    version={beVersion} />
         <VersionRow label='Authorizer' version={authVersion} />
@@ -69,7 +69,7 @@ export default function InfoPage() {
 const styles: Record<string, React.CSSProperties> = {
   // 56px = altezza della navbar (vedi Layout.tsx): centra la card nello
   // spazio effettivamente visibile sotto la navbar, non nell'intero viewport.
-  page: { minHeight: 'calc(100vh - 56px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 32, boxSizing: 'border-box' },
+  page: { minHeight: 'calc(100dvh - 56px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 32, boxSizing: 'border-box' },
   title: { margin: '0 0 20px', fontSize: 22, fontWeight: 700, textAlign: 'center' },
   card: { background: '#fff', borderRadius: 12, padding: 32, boxShadow: '0 2px 12px rgba(0,0,0,0.06)', width: '100%', maxWidth: 400 },
   row: { display: 'flex', justifyContent: 'space-between', gap: 16, padding: '10px 0', borderBottom: '1px solid #f1f5f9', fontSize: 14 },

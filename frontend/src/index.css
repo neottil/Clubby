@@ -63,3 +63,55 @@ input, select, textarea {
     animation: none;
   }
 }
+
+/*
+ * Campi a 16 px almeno (spec 022, R1): sotto questa soglia Safari per iOS
+ * ingrandisce la pagina sul campo che riceve il focus. Gli stili condivisi
+ * (styles/ui.ts, CAMPO_FONT) sono già a 16; !important copre anche i campi con
+ * uno stile inline proprio, che altrimenti vincerebbe su questa regola.
+ */
+input, select, textarea {
+  font-size: max(16px, 1em) !important;
+}
+
+/*
+ * Modali (spec 022, Modal.tsx): <dialog> aperto con showModal(). Velo e
+ * blocco dello scorrimento della pagina dietro: overscroll-behavior impedisce
+ * che lo scorrimento dentro la modale, o sul velo, passi alla pagina.
+ * Niente overflow: hidden su body, che farebbe saltare la barra di
+ * scorrimento e spostare la pagina.
+ */
+dialog.modale {
+  padding: 0;
+  border: none;
+  background: transparent;
+  max-width: none;
+  max-height: none;
+  overflow: visible;
+}
+
+dialog.modale:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.modale::backdrop {
+  background: rgba(0, 0, 0, 0.4);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Il pannello di Tabs riceve il focus col Tab: il contorno deve vedersi
+   (spec 022, R21), ma non quando il focus arriva da un clic. */
+.pannello-schede:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+
+/* Campo sbagliato (spec 022, R28): bordo rosso solo dopo che l'utente ci ha
+   scritto (:user-invalid) o ha provato a inviare (aria-invalid). */
+input:user-invalid, select:user-invalid, textarea:user-invalid,
+input[aria-invalid='true'], select[aria-invalid='true'], textarea[aria-invalid='true'] {
+  border-color: #b91c1c !important;
+  box-shadow: 0 0 0 1px #b91c1c;
+}

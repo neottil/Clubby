@@ -58,11 +58,11 @@ ricarica_il() {
 # Anna Conti ha un voucher dal C, Marta Galli paga gli incontri a parte.
 SOCIO_CONTI=$(psql_scalar "
   INSERT INTO socio (nome, cognome, email, telefono, data_iscrizione)
-  VALUES ('Anna', 'Conti', 'anna.conti@clubby.dev', '+39 333 1000008', '$ANNO_C-01-20')
+  VALUES ('Anna', 'Conti', 'anna.conti@clubby.dev', '+393331000008', '$ANNO_C-01-20')
   RETURNING id;")
 SOCIO_GALLI=$(psql_scalar "
   INSERT INTO socio (nome, cognome, email, telefono, data_iscrizione)
-  VALUES ('Marta', 'Galli', 'marta.galli@clubby.dev', '+39 333 1000009', '$ANNO_C-03-01')
+  VALUES ('Marta', 'Galli', 'marta.galli@clubby.dev', '+393331000009', '$ANNO_C-03-01')
   RETURNING id;")
 VOUCHER_CONTI=$(psql_scalar "
   INSERT INTO voucher (socio_id, saldo_iniziale, data_creazione)

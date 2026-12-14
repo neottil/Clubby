@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, NavLink, useLocation } from 'react-router-dom';
 import { LogOut } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { theme } from '../theme';
@@ -19,13 +19,55 @@ interface VoceMenu {
   bloccata?: string;
 }
 
+/**
+ * Nome della pagina nel titolo della scheda del browser (spec 022, R19):
+ * "Voucher · Nome del club". Pagine diverse si distinguono fra le schede e
+ * nelle app recenti, e un lettore di schermo annuncia il cambio di pagina.
+ * Al login (e per un percorso non in elenco) resta il solo nome del club.
+ */
+const NOMI_PAGINE: Array<[string, string]> = [
+  ['/voucher', 'Voucher'],
+  ['/soci', 'Soci'],
+  ['/incontri', 'Incontri'],
+  ['/resoconti', 'Resoconti'],
+  ['/resoconto', 'Resoconto'],
+  ['/tesseramenti', 'Tesseramenti'],
+  ['/ricevute', 'Ricevute'],
+  ['/ricevuta/', 'Ricevuta'],
+  ['/impostazioni', 'Impostazioni'],
+  ['/manuale', 'Manuale'],
+  ['/info', 'Info'],
+];
+
+function titoloScheda(percorso: string): string {
+  const voce = NOMI_PAGINE.find(([prefisso]) => percorso === prefisso || percorso.startsWith(prefisso.endsWith('/') ? prefisso : `${prefisso}/`));
+  return voce ? `${voce[1]} · ${config.tenantName}` : config.tenantName;
+}
+
 const MOTIVO_SENZA_INTESTAZIONE =
   'Configura l\'intestazione delle ricevute nel menu Impostazioni (/impostazioni), card "Ricevute".';
 
 export default function Layout({ children }: LayoutProps) {
   const { user, logout, socioCollegato, token } = useAuth();
-  const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
+  const hamburger = useRef<HTMLButtonElement>(null);
+  const { pathname } = useLocation();
+
+  useEffect(() => { document.title = titoloScheda(pathname); }, [pathname]);
+
+  // Esc chiude il menu e riporta il focus sul bottone che lo apre (spec 022,
+  // R17). Il listener esiste solo a menu aperto, così non intercetta l'Esc
+  // destinato ad altro (una modale, un elenco a tendina).
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      setMenuOpen(false);
+      hamburger.current?.focus();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [menuOpen]);
   const [spiegazioneAperta, setSpiegazioneAperta] = useState('');
   // "Installa l'app" solo dove l'app non è già installata. Dove il browser lo
   // permette da un pulsante (Chrome e simili) apre la sua finestra; su Safari
@@ -117,13 +159,15 @@ export default function Layout({ children }: LayoutProps) {
           }
         }
       `}</style>
-      <nav style={styles.nav}>
+      <nav style={styles.nav} aria-label='Menu principale'>
         <Link to={user ? '/voucher' : '/login'} style={styles.brandLink}>
           <img src={config.logo} alt="" style={styles.brandLogo} />
           <span style={styles.brand} translate='no'>{config.tenantName}</span>
         </Link>
 
         <button
+          ref={hamburger}
+          type='button'
           style={styles.hamburgerBtn}
           onClick={() => setMenuOpen(open => !open)}
           aria-label={menuOpen ? 'Chiudi il menu' : 'Apri il menu'}
@@ -163,17 +207,19 @@ export default function Layout({ children }: LayoutProps) {
                 )}
               </div>
             ) : (
-              <Link
+              // NavLink e non Link: mette da sé aria-current="page" sulla voce
+              // della pagina in cui si è (spec 022, R17).
+              <NavLink
                 key={link.to}
                 to={link.to}
                 onClick={() => setMenuOpen(false)}
-                style={{
+                style={({ isActive }) => ({
                   ...styles.menuLink,
-                  ...(location.pathname.startsWith(link.to) ? styles.linkActive : {}),
-                }}
+                  ...(isActive ? styles.linkActive : {}),
+                })}
               >
                 {link.label}
-              </Link>
+              </NavLink>
             )))}
             {(installabile || istruzioniIos) && (
               <button
@@ -236,7 +282,8 @@ export default function Layout({ children }: LayoutProps) {
 }
 
 const styles: Record<string, React.CSSProperties> = {
-  wrapper: { minHeight: '100vh', background: '#f8f9fa' },
+  // dvh e non vh (spec 022, R3): su iPhone vh è l'altezza a barre nascoste.
+  wrapper: { minHeight: '100dvh', background: '#f8f9fa' },
   avvisoSocio: {
     background: '#fff7ed', color: '#9a3412', borderBottom: '1px solid #fed7aa',
     padding: '12px 32px', fontSize: 14, lineHeight: 1.5,
@@ -306,7 +353,12 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: 15,
     fontWeight: 500,
   },
-  linkActive: { background: theme.primary, color: theme.primaryText },
+  // La voce attiva si riconosce anche senza colore: grassetto e una barra a
+  // sinistra, oltre allo sfondo (spec 022, R17).
+  linkActive: {
+    background: theme.primary, color: theme.primaryText, fontWeight: 700,
+    boxShadow: `inset 4px 0 0 ${theme.primaryText}`,
+  },
   // Voce spenta: stessa metrica di menuLink, così l'elenco non si scompone.
   menuVoceBloccata: { display: 'flex', flexDirection: 'column' },
   menuRigaBloccata: {

@@ -13,6 +13,7 @@ import Conferma from '../components/Conferma';
 import { useConferma } from '../hooks/useConferma';
 import { Check, LoaderCircle, Pencil, Trash2, X } from 'lucide-react';
 import { dataIso } from '../utils/formato';
+import { formattaTelefono } from '../utils/telefono';
 import { config } from '../config';
 import { ui } from '../styles/ui';
 import { messaggioErrore } from '../utils/errori';
@@ -67,7 +68,7 @@ export default function SociPage() {
 
   const openCreate = () => { setForm(emptyForm); setEditId(null); setShowForm(true); };
   const openEdit   = (s: Socio) => {
-    setForm({ nome: s.nome, cognome: s.cognome, email: s.email ?? '', telefono: s.telefono ?? '', note: s.note ?? '' });
+    setForm({ nome: s.nome, cognome: s.cognome, email: s.email ?? '', telefono: formattaTelefono(s.telefono), note: s.note ?? '' });
     setEditId(s.id);
     setShowForm(true);
   };
@@ -155,6 +156,10 @@ export default function SociPage() {
               ) : (
                 <input
                   style={styles.input}
+                  // Il telefono: tastiera numerica sul telefono, e niente
+                  // autocompletamento, perché l'admin scrive il numero di
+                  // un altro e il browser gli proporrebbe il proprio (spec 021).
+                  {...(campo === 'telefono' ? { type: 'tel', autoComplete: 'off' } : {})}
                   value={form[campo]}
                   onChange={e => setForm({
                     ...form,
@@ -197,7 +202,7 @@ export default function SociPage() {
                 {anagraficaVisibile && (
                   <>
                     <td style={styles.td}>{s.email ?? '—'}</td>
-                    <td style={styles.td}>{s.telefono ?? '—'}</td>
+                    <td style={styles.td}>{formattaTelefono(s.telefono) || '—'}</td>
                     <td style={styles.td}>{dataIso(s.data_iscrizione)}</td>
                   </>
                 )}

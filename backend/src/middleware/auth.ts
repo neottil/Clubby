@@ -7,6 +7,7 @@
  * non esce mai dall'authorizer.
  */
 
+import type { Readable } from 'node:stream';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 
 export interface TokenClaims {
@@ -68,6 +69,13 @@ export interface ResponseResult {
    * È additivo: chi non lo passa si comporta esattamente come prima.
    */
   isBase64Encoded?: boolean;
+  /**
+   * Corpo scritto man mano, al posto di `body` (spec 021: l'archivio zip
+   * delle ricevute, che non si tiene in memoria). Il server lo collega alla
+   * risposta; un errore a metà chiude la connessione, perché lo stato 200 è
+   * già partito.
+   */
+  stream?: Readable;
 }
 
 /**

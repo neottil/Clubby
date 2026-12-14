@@ -44,6 +44,12 @@ elimina l'indice `idx_incontro_data` nella stessa release che crea
 `idx_incontro_data_creato`, di cui è un prefisso. Un indice non è un contratto
 con il codice: la release precedente funziona identica sull'indice nuovo.
 
+`009_telefono_senza_spazi.sql` (spec 021) cambia **dati**, non lo schema: toglie
+spazi e separatori dai telefoni dei soci, con la stessa regola di
+`normalizzaTelefono` (`src/util/telefono.ts`). La release precedente li legge
+come qualsiasi altra stringa. È irreversibile, ed è provata da
+`tests/api/soci-telefono.test.ts`, che la esegue su righe scritte a mano.
+
 ## Locale
 
 Si applicano da sé: `docker compose up -d` avvia anche il servizio

@@ -34,6 +34,11 @@ import {
   pianoPerEmissione,
   invioPossibile,
 } from '../service/documenti/invio.service.js';
+import {
+  preparaArchivio,
+  MAX_ARCHIVIO_IDS,
+  type CriterioArchivio,
+} from '../service/documenti/archivio.js';
 import { getSocioByViewerId } from '../service/soci.service.js';
 import { corpoJson } from '../util/corpo.js';
 import { intParam } from '../util/paginazione.js';
@@ -75,6 +80,51 @@ function leggiVoci(body: Record<string, unknown>): RiferimentoVoce[] {
     throw new BadRequestError(`ogni voce deve avere un id e un tipo fra ${TIPI_VOCE.join(', ')}`);
   }
   return voci as RiferimentoVoce[];
+}
+
+/**
+ * Il corpo di `POST /api/documenti/archivio` (spec 021): le ricevute indicate
+ * (`ids`) oppure un periodo (`anno`, `mese` facoltativo, `socio_id`
+ * facoltativo). Mescolare le due forme è un 400, come nell'emissione.
+ */
+function leggiCriterioArchivio(body: Record<string, unknown>): CriterioArchivio {
+  const conIds = body.ids !== undefined;
+  const conPeriodo = body.anno !== undefined || body.mese !== undefined || body.socio_id !== undefined;
+  if (conIds && conPeriodo) {
+    throw new BadRequestError('Indica le ricevute (ids) oppure un periodo (anno, mese, socio_id), non entrambi');
+  }
+  if (conIds) {
+    const ids = body.ids;
+    if (!Array.isArray(ids) || ids.length === 0 || !ids.every(id => typeof id === 'string' && id.length > 0)) {
+      throw new BadRequestError('ids deve essere un elenco non vuoto di id di ricevute');
+    }
+    if (ids.length > MAX_ARCHIVIO_IDS) {
+      throw new BadRequestError(`Al massimo ${MAX_ARCHIVIO_IDS} ricevute per volta: per di più, scarica per periodo`);
+    }
+    return { ids: ids as string[] };
+  }
+  if (body.anno === undefined) {
+    throw new BadRequestError('Indica le ricevute (ids) oppure un anno');
+  }
+  if (typeof body.anno !== 'number' || !Number.isInteger(body.anno)) {
+    throw new BadRequestError('anno deve essere un numero intero');
+  }
+  const anno = leggiAnno(String(body.anno)) as number;
+  let mese: number | undefined;
+  if (body.mese !== undefined) {
+    if (typeof body.mese !== 'number' || !Number.isInteger(body.mese) || body.mese < 1 || body.mese > 12) {
+      throw new BadRequestError('mese deve essere un numero da 1 a 12');
+    }
+    mese = body.mese;
+  }
+  let socioId: string | undefined;
+  if (body.socio_id !== undefined) {
+    if (typeof body.socio_id !== 'string' || !body.socio_id) {
+      throw new BadRequestError('socio_id deve essere l\'id di un socio');
+    }
+    socioId = body.socio_id;
+  }
+  return { anno, mese, socioId };
 }
 
 /**
@@ -169,6 +219,29 @@ export const handler = async (
         limit: options.limit ?? rows.length,
         offset: options.offset ?? 0,
       });
+    }
+
+    // -----------------------------------------------------------
+    // POST /api/documenti/archivio — zip delle ricevute (spec 021)
+    //
+    // Body: { ids } oppure { anno, mese?, socio_id? }. Risponde con lo zip,
+    // scritto man mano: i PDF conservati più elenco.csv. Tutti i controlli
+    // (400, 404) avvengono prima del primo byte.
+    // -----------------------------------------------------------
+    if (percorso.endsWith('/archivio')) {
+      if (metodo !== 'POST') throw new NotFoundError('Route non trovata');
+      const { nomeFile, contenuto } = await preparaArchivio(leggiCriterioArchivio(corpoJson(event)));
+      return {
+        statusCode: 200,
+        headers: {
+          'Content-Type': 'application/zip',
+          'Content-Disposition': `attachment; filename="${nomeFile}"`,
+          // Il frontend legge il nome del file da qui: in CORS l'header si
+          // vede solo se è esposto.
+          'Access-Control-Expose-Headers': 'Content-Disposition',
+        },
+        stream: contenuto,
+      };
     }
 
     // -----------------------------------------------------------

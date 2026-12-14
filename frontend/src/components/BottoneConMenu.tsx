@@ -16,7 +16,13 @@ interface BottoneConMenuProps<T extends string> {
   /** L'azione scelta: è l'etichetta del bottone e ciò che fa il click. */
   valore: T;
   onCambia: (valore: T) => void;
-  onClick: () => void;
+  /** Facoltativo con `invia`: lì l'azione la fa l'onSubmit del form. */
+  onClick?: () => void;
+  /**
+   * L'azione principale è il bottone di invio del form che lo contiene (spec
+   * 022, R23): type="submit", e Invio in un campo la esegue.
+   */
+  invia?: boolean;
   disabled?: boolean;
   /** Durante l'azione il bottone mostra questo testo invece dell'etichetta. */
   testoInCorso?: string;
@@ -34,10 +40,15 @@ interface BottoneConMenuProps<T extends string> {
  * uscirebbe dalla card.
  */
 export default function BottoneConMenu<T extends string>({
-  opzioni, valore, onCambia, onClick, disabled, testoInCorso, inCorso, title,
+  opzioni, valore, onCambia, onClick, invia = false, disabled, testoInCorso, inCorso, title,
 }: BottoneConMenuProps<T>) {
   const [aperto, setAperto] = useState(false);
   const contenitore = useRef<HTMLDivElement>(null);
+  const freccia = useRef<HTMLButtonElement>(null);
+  const voci = useRef<Array<HTMLButtonElement | null>>([]);
+  // Aperto da tastiera: il focus entra nel menu, sulla voce scelta. Aperto
+  // col mouse resta sulla freccia, come nei menu di sistema.
+  const daTastiera = useRef(false);
 
   // Un click fuori chiude il menu, come quelli del sistema.
   useEffect(() => {
@@ -49,13 +60,55 @@ export default function BottoneConMenu<T extends string>({
     return () => document.removeEventListener('mousedown', fuori);
   }, [aperto]);
 
+  useEffect(() => {
+    if (!aperto || !daTastiera.current) return;
+    daTastiera.current = false;
+    const i = opzioni.findIndex(o => o.valore === valore && !o.disabilitata);
+    (voci.current[i >= 0 ? i : opzioni.findIndex(o => !o.disabilitata)])?.focus();
+    // Solo all'apertura: valore e opzioni non cambiano a menu aperto.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aperto]);
+
+  /** Chiude il menu e, se il focus era dentro, lo riporta sulla freccia. */
+  const chiudi = (riportaFocus: boolean) => {
+    setAperto(false);
+    if (riportaFocus) freccia.current?.focus();
+  };
+
+  // Tastiera dentro il menu (spec 022, R18): frecce, Home e Fine fra le voci
+  // accese; Esc chiude e torna alla freccia; Tab chiude e prosegue.
+  const tastieraMenu = (e: React.KeyboardEvent) => {
+    const accese = opzioni.map((o, i) => (o.disabilitata ? -1 : i)).filter(i => i >= 0);
+    const corrente = voci.current.findIndex(v => v === document.activeElement);
+    const pos = accese.indexOf(corrente);
+    let prossimo: number | null = null;
+    if (e.key === 'ArrowDown') prossimo = accese[(pos + 1) % accese.length];
+    else if (e.key === 'ArrowUp') prossimo = accese[(pos - 1 + accese.length) % accese.length];
+    else if (e.key === 'Home') prossimo = accese[0];
+    else if (e.key === 'End') prossimo = accese[accese.length - 1];
+    else if (e.key === 'Escape') {
+      // Fermato qui: il menu sta nel piede di una modale, che altrimenti si
+      // chiuderebbe con lui.
+      e.preventDefault();
+      e.stopPropagation();
+      chiudi(true);
+      return;
+    } else if (e.key === 'Tab') {
+      setAperto(false);
+      return;
+    }
+    if (prossimo === null || prossimo === undefined) return;
+    e.preventDefault();
+    voci.current[prossimo]?.focus();
+  };
+
   const scelta = opzioni.find(o => o.valore === valore);
   const spento = disabled || inCorso;
 
   return (
     <div ref={contenitore} style={styles.gruppo}>
       <button
-        type='button'
+        type={invia ? 'submit' : 'button'}
         style={{ ...ui.btn, ...styles.principale, ...(spento ? ui.btnDisabilitato : {}) }}
         onClick={onClick}
         disabled={spento}
@@ -64,9 +117,14 @@ export default function BottoneConMenu<T extends string>({
         {inCorso && testoInCorso ? testoInCorso : scelta?.etichetta}
       </button>
       <button
+        ref={freccia}
         type='button'
         style={{ ...ui.btn, ...styles.freccia, ...(inCorso ? ui.btnDisabilitato : {}) }}
-        onClick={() => setAperto(a => !a)}
+        onClick={e => { daTastiera.current = e.detail === 0; setAperto(a => !a); }}
+        onKeyDown={e => {
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); daTastiera.current = true; setAperto(true); }
+          else if (e.key === 'Escape' && aperto) { e.preventDefault(); e.stopPropagation(); chiudi(true); }
+        }}
         disabled={inCorso}
         aria-haspopup='menu'
         aria-expanded={aperto}
@@ -76,17 +134,19 @@ export default function BottoneConMenu<T extends string>({
         <ChevronDown size={18} aria-hidden='true' focusable='false' />
       </button>
       {aperto && (
-        <div role='menu' style={styles.menu}>
-          {opzioni.map(o => (
+        <div role='menu' aria-label={"Scegli l'azione"} style={styles.menu} onKeyDown={tastieraMenu}>
+          {opzioni.map((o, i) => (
             <button
               key={o.valore}
+              ref={el => { voci.current[i] = el; }}
               type='button'
               role='menuitemradio'
+              tabIndex={-1}
               aria-checked={o.valore === valore}
               disabled={o.disabilitata}
               title={o.disabilitata ? o.motivo : undefined}
               style={{ ...styles.voce, ...(o.disabilitata ? styles.voceSpenta : {}) }}
-              onClick={() => { onCambia(o.valore); setAperto(false); }}
+              onClick={() => { onCambia(o.valore); chiudi(true); }}
             >
               <span style={styles.spunta}>
                 {o.valore === valore && <Check size={16} aria-hidden='true' focusable='false' />}

@@ -8,7 +8,7 @@
  * restino identici, invece di divergere a ogni modifica fatta su una sola.
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { createApiClient, nomeIstruttore, DIMENSIONE_PAGINA, type Attivita, type Istruttore, type Socio, type Voucher, type Incontro } from '../api/client';
 import SocioSelect from './SocioSelect';
@@ -26,7 +26,9 @@ import Conferma from './Conferma';
 import { useConferma } from '../hooks/useConferma';
 import { Check, Eye, LoaderCircle, Pencil, Trash2, X } from 'lucide-react';
 import { config } from '../config';
-import { euro, dataIso, oggiIso } from '../utils/formato';
+import { euro, dataIso, dataItaliana, oggiIso, importoInCampo, leggiImporto } from '../utils/formato';
+import Campo from './Campo';
+import { useControlloForm, inviatoDaBottoneDiInvio } from '../hooks/useControlloForm';
 import Modal from './Modal';
 import { MarkdownEditor, MarkdownView } from './MarkdownEditor';
 import { ui } from '../styles/ui';
@@ -375,14 +377,14 @@ export default function ElencoIncontri({
     setEsitoGruppo('');
     setAvanzamento(null);
   };
-  const chiudiForm = () => { setShowForm(false); azzeraGruppo(); };
-  const openEdit   = (i: Incontro) => { azzeraGruppo(); setForm({ socio_id: i.socio_id, data_incontro: dataIso(i.data_incontro), attivita_id: i.attivita_id, istruttore_id: i.istruttore_id ?? '', costo: String(i.costo), note: i.note ?? '', note_markdown: !!i.note_markdown }); setEditId(i.id); setShowForm(true); };
+  const chiudiForm = () => { setShowForm(false); azzeraGruppo(); controllo.azzera(); };
+  const openEdit   = (i: Incontro) => { azzeraGruppo(); setForm({ socio_id: i.socio_id, data_incontro: dataIso(i.data_incontro), attivita_id: i.attivita_id, istruttore_id: i.istruttore_id ?? '', costo: importoInCampo(i.costo), note: i.note ?? '', note_markdown: !!i.note_markdown }); setEditId(i.id); setShowForm(true); };
 
   // Selezionando un'attività propone il costo di listino; resta comunque
   // modificabile a mano, perché l'incontro conserva il proprio costo.
   const onActivityChange = (attivitaId: string) => {
     const scelta = attivita.find(a => a.id === attivitaId);
-    setForm({ ...form, attivita_id: attivitaId, costo: scelta ? String(scelta.costo_default) : form.costo });
+    setForm({ ...form, attivita_id: attivitaId, costo: scelta ? importoInCampo(scelta.costo_default) : form.costo });
   };
 
   /**
@@ -401,8 +403,32 @@ export default function ElencoIncontri({
     }
   };
 
+  // Controllo dei campi all'invio (spec 022, R26–R27). Con un gruppo già
+  // avviato data, attività e costo sono fissati e non si toccano più.
+  const costoLetto = leggiImporto(form.costo);
+  const controllo = useControlloForm({
+    socio: !editId && !form.socio_id ? 'Scegli il socio.' : null,
+    data: comuniBloccati ? null
+      : !form.data_incontro ? "Scegli la data dell'incontro."
+      : primaDataAperta && form.data_incontro < primaDataAperta ? `L'anno di questa data è chiuso: scegli una data dal ${dataItaliana(primaDataAperta)}.`
+      : null,
+    attivita: comuniBloccati ? null : !form.attivita_id ? "Scegli l'attività." : null,
+    costo: comuniBloccati || costoLetto !== null ? null
+      : form.costo.trim() === '' ? 'Scrivi il costo.' : 'Scrivi un importo come 12,50, con al più due decimali.',
+  });
+
+  // Invio del form (R23): Invio in un campo o Salva/Aggiungi. Nel gruppo
+  // l'invio aggiunge il socio al riquadro; il gruppo si salva dal riquadro.
+  const invia = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!inviatoDaBottoneDiInvio(e) || saving || avanzamento !== null) return;
+    if (!controllo.valido()) return;
+    if (gruppoAttivo) aggiungiAlGruppo();
+    else void save();
+  };
+
   const save = async () => {
-    const costo = parseFloat(form.costo);
+    const costo = costoLetto ?? 0;
 
     // Se il socio ha un voucher, avvisa (con conferma) quando dopo questo
     // incontro il saldo sarebbe sotto zero, che lo fosse già o che ci finisca
@@ -481,7 +507,7 @@ export default function ElencoIncontri({
    */
   const salvaGruppo = async () => {
     if (membri.length === 0) return;
-    const costo = parseFloat(form.costo);
+    const costo = costoLetto ?? 0;
 
     // Una sola conferma per tutto il gruppo, con chi resterebbe o finirebbe
     // sotto zero. Chi non ha voucher paga a parte e non ha un saldo da avvisare.
@@ -582,16 +608,19 @@ export default function ElencoIncontri({
     <div style={titolo ? styles.page : undefined}>
       {titolo && (
         <div style={styles.header}>
-          <h2 style={styles.title}>{titolo}</h2>
+          <h1 style={styles.title}>{titolo}</h1>
           {puoCreare && <button style={styles.btn} onClick={openCreate}>+ Nuovo incontro</button>}
         </div>
       )}
       {error && <Avviso tipo='errore' messaggio={error} onChiudi={() => setError('')} />}
 
-      <div style={styles.filterRow}>
+      <search style={styles.filterRow}>
         {mostraRicerca && (
           <input
+            type='search'
             style={styles.filterInput}
+            aria-label='Cerca incontri per socio o attività'
+            autoCorrect='off' autoCapitalize='off' spellCheck={false}
             placeholder='Cerca per socio o attività...'
             value={filter}
             onChange={e => setFilter(e.target.value)}
@@ -619,7 +648,7 @@ export default function ElencoIncontri({
         {mostraTotali && (
           <TotaliFiltri numero={total} singolare='incontro' plurale='incontri' importo={totaleCosto} />
         )}
-      </div>
+      </search>
 
       {rendicontazione && (
         <div style={styles.barraRendiconto}>
@@ -650,8 +679,13 @@ export default function ElencoIncontri({
 
       {showForm && (
         <div style={gruppoAttivo ? { ...styles.coppiaRiquadri, flexDirection: sopraMd ? 'row' : 'column' } : undefined}>
-        <div style={gruppoAttivo ? { ...styles.formCard, ...styles.formAccanto } : styles.formCard}>
-          <h3 style={styles.formTitle}>{editId ? 'Modifica incontro' : 'Nuovo incontro'}</h3>
+        <form
+          noValidate
+          onSubmit={invia}
+          aria-labelledby='titolo-form-incontro'
+          style={gruppoAttivo ? { ...styles.formCard, ...styles.formAccanto } : styles.formCard}
+        >
+          <h2 id='titolo-form-incontro' style={styles.formTitle}>{editId ? 'Modifica incontro' : 'Nuovo incontro'}</h2>
           {/* Solo in creazione: in Modifica l'incontro è già di un socio solo,
               e gli incontri di un gruppo non restano legati fra loro. */}
           {!editId && (
@@ -665,37 +699,45 @@ export default function ElencoIncontri({
               Incontro di gruppo
             </label>
           )}
-          <div style={styles.field}>
-            <label style={styles.label}>Socio</label>
-            {editId ? (
+          {editId ? (
+            <div style={styles.field}>
+              <span style={styles.label}>Socio</span>
               <div style={styles.readOnlyField}>{socioLabel(form.socio_id)}</div>
-            ) : (
-              <SocioSelect soci={sociProponibili} value={form.socio_id} onChange={id => setForm({ ...form, socio_id: id })} />
-            )}
-          </div>
-          <div style={styles.field}>
-            <label style={styles.label}>Data</label>
-            {comuniBloccati ? (
+            </div>
+          ) : (
+            <Campo controllo={controllo} nome='socio' etichetta='Socio' obbligatorio>
+              {attributi => <SocioSelect {...attributi} soci={sociProponibili} value={form.socio_id} onChange={id => setForm({ ...form, socio_id: id })} />}
+            </Campo>
+          )}
+          {comuniBloccati ? (
+            <div style={styles.field}>
+              <span style={styles.label}>Data</span>
               <div style={styles.readOnlyField}>{dataIso(form.data_incontro)}</div>
-            ) : (
-              <input type='date' style={styles.input} value={form.data_incontro} min={primaDataAperta} onChange={e => setForm({ ...form, data_incontro: e.target.value })} />
-            )}
-          </div>
-          <div style={styles.field}>
-            <label style={styles.label}>Attività *</label>
-            {comuniBloccati ? (
+            </div>
+          ) : (
+            <Campo controllo={controllo} nome='data' etichetta='Data' obbligatorio>
+              {attributi => <input {...attributi} type='date' style={styles.input} value={form.data_incontro} min={primaDataAperta} onChange={e => setForm({ ...form, data_incontro: e.target.value })} />}
+            </Campo>
+          )}
+          {comuniBloccati ? (
+            <div style={styles.field}>
+              <span style={styles.label}>Attività</span>
               <div style={styles.readOnlyField}>{nomeAttivita(form.attivita_id)}</div>
-            ) : (
-              <ActivitySelect options={attivitaSelezionabili} value={form.attivita_id} onChange={onActivityChange} />
-            )}
-            {!comuniBloccati && attivitaSelezionabili.length === 0 && (
-              <p style={styles.hintCampo}>
-                {user?.isIstruttore
-                  ? 'Non sei abilitato a nessuna attività: chiedi a un amministratore di assegnartene.'
-                  : 'Nessuna attività in listino: creane una dalla pagina Impostazioni.'}
-              </p>
-            )}
-          </div>
+            </div>
+          ) : (
+            <Campo
+              controllo={controllo} nome='attivita' etichetta='Attività' obbligatorio
+              sotto={attivitaSelezionabili.length === 0 && (
+                <p style={styles.hintCampo}>
+                  {user?.isIstruttore
+                    ? 'Non sei abilitato a nessuna attività: chiedi a un amministratore di assegnartene.'
+                    : 'Nessuna attività in listino: creane una dalla pagina Impostazioni.'}
+                </p>
+              )}
+            >
+              {attributi => <ActivitySelect {...attributi} options={attivitaSelezionabili} value={form.attivita_id} onChange={onActivityChange} />}
+            </Campo>
+          )}
           {/* Il campo compare solo per l'admin, e solo se c'è almeno un
               istruttore registrato. Un istruttore registra sempre per sé: il
               backend gli impone comunque il proprio identificativo, quindi
@@ -726,17 +768,26 @@ export default function ElencoIncontri({
               )}
             </div>
           )}
-          <div style={styles.field}>
-            <label style={styles.label}>Costo (€)</label>
-            {comuniBloccati ? (
-              <div style={styles.readOnlyField}>{euro(form.costo)}</div>
-            ) : (
-              <input type='number' step='0.01' min='0' style={styles.input} value={form.costo} onChange={e => setForm({ ...form, costo: e.target.value })} />
-            )}
-          </div>
+          {comuniBloccati ? (
+            <div style={styles.field}>
+              <span style={styles.label}>Costo (€)</span>
+              <div style={styles.readOnlyField}>{euro(costoLetto)}</div>
+            </div>
+          ) : (
+            <Campo controllo={controllo} nome='costo' etichetta='Costo (€)' obbligatorio>
+              {attributi => (
+                <input
+                  {...attributi}
+                  type='text' inputMode='decimal' autoComplete='off' placeholder='es. 12,50'
+                  style={styles.input} value={form.costo}
+                  onChange={e => setForm({ ...form, costo: e.target.value })}
+                />
+              )}
+            </Campo>
+          )}
           <div style={styles.field}>
             <div style={styles.labelRow}>
-              <label style={styles.label}>Note</label>
+              <label style={styles.label} htmlFor='note-incontro'>Note</label>
               <label style={styles.checkboxLabel}>
                 <input
                   type='checkbox'
@@ -757,20 +808,19 @@ export default function ElencoIncontri({
                 onChange={note => setForm(f => ({ ...f, note }))}
               />
             ) : (
-              <textarea style={styles.textarea} value={form.note} onChange={e => setForm({ ...form, note: e.target.value })} />
+              <textarea id='note-incontro' style={styles.textarea} value={form.note} onChange={e => setForm({ ...form, note: e.target.value })} />
             )}
           </div>
           <div style={styles.formActions}>
             <BottoneIcona icona={X} etichetta='Annulla' onClick={chiudiForm} disabled={avanzamento !== null} />
-            {/* L'attività è obbligatoria (NOT NULL a db, validata anche dal
-                backend): il bottone resta disabilitato finché non è scelta,
-                così l'utente lo vede prima di provare a salvare invece di
-                ricevere un errore dopo. */}
+            {/* Il bottone non si spegne per i campi mancanti (spec 022, R29):
+                premuto, i messaggi sotto i campi dicono che cosa manca. È
+                spento solo durante il salvataggio, contro il doppio invio. */}
             {gruppoAttivo ? (
               <button
-                style={styles.btn}
-                onClick={aggiungiAlGruppo}
-                disabled={!form.socio_id || !form.attivita_id || avanzamento !== null}
+                type='submit'
+                style={{ ...styles.btn, ...(avanzamento !== null ? styles.btnDisabilitato : {}) }}
+                disabled={avanzamento !== null}
               >
                 Aggiungi
               </button>
@@ -779,16 +829,16 @@ export default function ElencoIncontri({
                 icona={saving ? LoaderCircle : Check}
                 variante='primario'
                 etichetta={saving ? 'Salvataggio in corso' : 'Salva'}
-                onClick={save}
-                disabled={saving || !form.attivita_id}
+                invia
+                disabled={saving}
                 inCorso={saving}
               />
             )}
           </div>
-        </div>
+        </form>
         {gruppoAttivo && (
           <RiquadroGruppo
-            riepilogo={comuniBloccati ? `${dataIso(form.data_incontro)} · ${nomeAttivita(form.attivita_id)} · ${euro(form.costo)}` : null}
+            riepilogo={comuniBloccati ? `${dataIso(form.data_incontro)} · ${nomeAttivita(form.attivita_id)} · ${euro(costoLetto)}` : null}
             istruttore={comuniBloccati && form.istruttore_id ? istruttoreLabel(form.istruttore_id) : null}
             membri={membri}
             nomeSocio={socioLabel}

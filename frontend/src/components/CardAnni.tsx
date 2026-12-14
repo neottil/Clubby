@@ -215,7 +215,7 @@ function ElencoDaFare<T extends { id: string }>({ titolo, gruppi, riga, mostrate
 }) {
   return (
     <div style={styles.blocco}>
-      <h4 style={styles.titoloBlocco}>{titolo}</h4>
+      <h3 style={styles.titoloBlocco}>{titolo}</h3>
       {gruppi.map(([nome, righe]) => (
         <div key={nome} style={styles.gruppo}>
           <strong>{nome}</strong>

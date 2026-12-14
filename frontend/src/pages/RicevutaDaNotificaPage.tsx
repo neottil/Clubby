@@ -31,7 +31,7 @@ export default function RicevutaDaNotificaPage() {
 
   return (
     <div style={styles.pagina}>
-      <h2 style={styles.titolo}>La tua ricevuta</h2>
+      <h1 style={styles.titolo}>La tua ricevuta</h1>
       {errore ? (
         <Avviso tipo='errore' messaggio={errore} onChiudi={() => setErrore('')} />
       ) : !pdf ? (

@@ -21,6 +21,7 @@ import { theme } from '../theme';
 import { config } from '../config';
 import { ui } from '../styles/ui';
 import { messaggioErrore } from '../utils/errori';
+import { formattaTelefono } from '../utils/telefono';
 
 /** Utente come lo espone l'authorizer attraverso il backend. */
 interface UtenteRegistrato {
@@ -943,7 +944,7 @@ function ImpostazioniClub({ cardSocio }: { cardSocio: React.ReactNode }) {
                       {nome ?? <span style={styles.nonCollegato}>Non collegato</span>}
                     </td>
                     <td style={styles.td}>{u.email}</td>
-                    <td style={styles.td}>{u.telefono ?? '—'}</td>
+                    <td style={styles.td}>{formattaTelefono(u.telefono) || '—'}</td>
                     <td style={styles.td}>
                       {/* Il ruolo nel club è modificabile per chiunque, sé stessi
                           compresi: non tocca il privilegio di amministrazione,

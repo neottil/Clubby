@@ -34,7 +34,7 @@ export default function ManualePage() {
 
   return (
     <div style={styles.page}>
-      <h2 style={styles.title}>Manuale</h2>
+      <h1 style={styles.title}>Manuale</h1>
       <p style={styles.intro}>
         Come si usa <span translate='no'>{config.tenantName}</span> con il tuo account. Trovi solo le pagine che puoi aprire.
       </p>
@@ -54,10 +54,10 @@ export default function ManualePage() {
 
       {gruppi.map(g => (
         <section key={g.nome}>
-          <h3 style={styles.gruppo}>{g.nome}</h3>
+          <h2 style={styles.gruppo}>{g.nome}</h2>
           {g.sezioni.map(s => (
             <article key={s.id} id={s.id} style={styles.sezione}>
-              <h4 style={styles.sezioneTitolo}>{s.titolo}</h4>
+              <h3 style={styles.sezioneTitolo}>{s.titolo}</h3>
               <div style={styles.testo}>{s.contenuto(contesto)}</div>
             </article>
           ))}

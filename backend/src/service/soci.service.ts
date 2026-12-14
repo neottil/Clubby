@@ -2,6 +2,7 @@ import { query } from '../db/client.js';
 import { NotFoundError, BadRequestError } from '../middleware/auth.js';
 import { limiteEOffset, direzione } from '../util/paginazione.js';
 import { condizioniRicerca } from '../util/ricerca.js';
+import { normalizzaTelefono, telefonoDaRicerca } from '../util/telefono.js';
 
 export interface Socio {
   id: string;
@@ -115,6 +116,16 @@ export async function listSociPaginati(
   const colonneRicerca = options.ridotto ? ['cognome', 'nome'] : ['cognome', 'nome', 'email', 'telefono'];
   if (conTessera) colonneRicerca.push('numero_tessera');
   const where = condizioniRicerca(options.q, colonneRicerca, params);
+  // Una ricerca di sole cifre è (anche) un numero di telefono (spec 021):
+  // senza spazi, come è salvato, e in qualunque punto, perché un numero non
+  // ha parole e chi ricorda le ultime cifre deve trovarlo. In OR con la
+  // ricerca per parole, che con le cifre trova ancora il numero di tessera.
+  const telefono = options.ridotto ? null : telefonoDaRicerca(options.q);
+  if (telefono && where.length > 0) {
+    params.telefonoCercato = telefono;
+    const perParole = where.splice(0).join(' AND ');
+    where.push(`(strpos(telefono, :telefonoCercato) > 0 OR (${perParole}))`);
+  }
   if (options.senzaAccount) where.push('id_viewer IS NULL');
 
   const chiave = options.ridotto && !['cognome', 'nome'].includes(options.sort ?? '') ? 'cognome' : options.sort ?? 'cognome';
@@ -239,6 +250,8 @@ export async function createSocio(input: CreateSocioInput): Promise<Socio> {
   if (!input.nome?.trim() || !input.cognome?.trim()) {
     throw new BadRequestError('Nome e cognome sono obbligatori');
   }
+  // Prima dell'INSERT: un telefono non valido è un 400 e nessuna scheda.
+  const telefono = normalizzaTelefono(input.telefono) ?? null;
 
   const result = await query(
     `INSERT INTO socio (nome, cognome, email, telefono, data_iscrizione, note)
@@ -248,7 +261,7 @@ export async function createSocio(input: CreateSocioInput): Promise<Socio> {
       nome: input.nome.trim(),
       cognome: input.cognome.trim(),
       email: input.email ?? null,
-      telefono: input.telefono ?? null,
+      telefono,
       data_iscrizione: input.data_iscrizione ?? new Date().toISOString().split('T')[0],
       note: input.note ?? null,
     }
@@ -293,7 +306,7 @@ export async function updateSocio(id: string, input: UpdateSocioInput): Promise<
   }
   if (input.telefono !== undefined) {
     setClauses.push('telefono = :telefono');
-    params.telefono = input.telefono;
+    params.telefono = normalizzaTelefono(input.telefono);
   }
   if (input.note !== undefined) {
     setClauses.push('note = :note');

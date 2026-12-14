@@ -26,6 +26,9 @@ export default function Conferma({ stato }: { stato: StatoConferma }) {
       width={420}
       onClose={() => { if (!inCorso) annulla(); }}
       conChiudi
+      // Il focus va sulla X, l'azione sicura (spec 022, R12): un Invio di
+      // troppo non deve eliminare niente.
+      focusSuChiudi
       footer={
         <button
           style={{ ...ui.btn, ...colore, ...(inCorso ? ui.btnDisabilitato : {}) }}

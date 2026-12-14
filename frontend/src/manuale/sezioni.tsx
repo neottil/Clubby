@@ -386,6 +386,12 @@ export const SEZIONI: Sezione[] = [
           e un account sono due cose diverse: la scheda è la persona per l'associazione, l'account è il
           modo di entrare nell'applicazione. Si collegano dalle Impostazioni (vedi sotto).
         </p>
+        <p>
+          Il <strong>telefono</strong> lo puoi scrivere come vuoi, con o senza spazi, punti o trattini:
+          Clubby lo salva senza e lo mostra come <strong>333 123 4567</strong> (<strong>+39 333 123 4567</strong>{' '}
+          se c'è il prefisso). Lettere e note non sono ammesse: vanno nel campo Note. Per cercare un socio dal
+          numero bastano le cifre che ricordi, anche le ultime, con o senza spazi.
+        </p>
         {c.moduli.tesseramento && (
           <p>
             La colonna <strong>N° tessera</strong> riporta il numero dell'ultimo tesseramento di ogni socio;
@@ -547,6 +553,20 @@ export const SEZIONI: Sezione[] = [
           la vedi e la riapri solo tu: in <strong>Ricevute emesse</strong> ha l'etichetta{' '}
           <strong>non socio</strong>. Per gli incassi di un socio registrati in Clubby usa le voci, così il
           socio ritrova la ricevuta nella sua area.
+        </p>
+        <h4 style={stili.sottotitolo}>Scaricare le ricevute in uno zip</h4>
+        <p>
+          In <strong>Ricevute emesse</strong> spunta le ricevute che ti servono e premi{' '}
+          <strong>Scarica selezionate</strong>: arrivano tutte in un file zip. Per consegnarle al
+          commercialista a fine mese o a fine anno c'è <strong>Scarica per periodo…</strong>: scegli l'
+          <strong>Anno</strong> e il <strong>Mese</strong> (o <strong>Tutto l'anno</strong>), la finestra ti
+          dice quante sono, e <strong>Scarica</strong> le prende tutte, di ogni socio e anche le libere. Se
+          sopra l'elenco hai scelto un socio, prende solo le sue; le date del filtro invece non contano.
+        </p>
+        <p>
+          Nello zip ci sono i PDF così come sono stati emessi, con lo stesso nome che hanno quando li scarichi
+          uno per uno, e il file <strong>elenco.csv</strong>: una riga per ricevuta con numero, data,
+          intestatario, causale e importo, che si apre con Excel.
         </p>
         <p>
           Le ricevute si possono anche mandare al socio, per email o come notifica nell'app, alla creazione o

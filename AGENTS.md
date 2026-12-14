@@ -12,7 +12,8 @@ dipendenze.
 - **Backend**: Node 26 + TypeScript, **senza framework HTTP** — `node:http` e una
   tabella di route in `backend/src/server.ts`. Dipendenze: `pg`, `jose`, `dotenv`,
   `pdfkit` (ricevute), `nodemailer` (invio delle ricevute, solo in
-  `service/email/invio.ts`).
+  `service/email/invio.ts`), `fflate` (archivio zip delle ricevute, solo in
+  `service/documenti/archivio.ts`).
 - **Authorizer**: servizio separato per credenziali e token (JWT firmati RSA,
   JWKS pubblico). Ha un **database proprio**: il backend non vede le password.
 - **Database**: PostgreSQL 18, due database distinti (`clubby`, `clubby_auth`).
@@ -272,6 +273,7 @@ Backend (`/api`, tutte autenticate con `Authorization: Bearer <jwt>`, tranne `/a
 | `/api/documenti/anteprima` | POST | Anteprima della ricevuta, di un socio o libera, senza scrivere; `invio: { possibile, indirizzo, email }` dice se offrire Crea e invia e se chiedere l'indirizzo, senza il canale *(modulo ricevute)* |
 | `/api/documenti` | GET/POST | Ricevute emesse / emissione, di un socio (`socio_id` + `voci`) o libera (`intestatario` + `righe`) *(modulo ricevute)* |
 | `/api/documenti/:id` | GET | Scarica il PDF: admin o socio intestatario; le libere solo admin *(modulo ricevute)* |
+| `/api/documenti/archivio` | POST | Zip delle ricevute: `{ ids }` (al più 1000) o `{ anno, mese?, socio_id? }`; i PDF conservati più `elenco.csv`, scritto in streaming; 404 se un id non esiste o il periodo è vuoto *(modulo ricevute)* |
 | `/api/documenti/:id/invio` | POST | Invia (o reinvia) la ricevuta col canale scelto dal socio: notifica ai suoi dispositivi o email; corpo facoltativo `{ destinatario, canale: "email" }` (`canale` = per email questa volta, dopo una notifica non consegnata) *(modulo ricevute)* |
 | `/api/impostazioni` | GET/PATCH | Quota di tesseramento, percentuale di ricarica, testi delle ricevute, casella email delle ricevute (admin; la password si scrive e non si legge) |
 | `/api/impostazioni/email-prova` | POST | Email di prova dalla casella salvata, `{ destinatario }` *(modulo ricevute)* |

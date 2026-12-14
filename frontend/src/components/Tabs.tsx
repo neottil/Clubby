@@ -85,7 +85,7 @@ export default function Tabs({ schede, attiva, onCambia }: TabsProps) {
         id={idPannello(corrente.id)}
         aria-labelledby={idScheda(corrente.id)}
         tabIndex={0}
-        style={styles.pannello}
+        className='pannello-schede'
       >
         {corrente.contenuto}
       </div>
@@ -115,7 +115,7 @@ const styles: Record<string, CSSProperties> = {
   schedaAttiva: {
     color: theme.primary, fontWeight: 600, borderBottomColor: theme.primary,
   },
-  // outline rimosso solo qui: il pannello riceve il focus da programma dopo il
-  // cambio di scheda, e un alone attorno a mezza pagina confonderebbe.
-  pannello: { outline: 'none' },
+  // Il pannello non ha più outline: 'none' (spec 022, R21): si raggiunge col
+  // Tab e il contorno deve vedersi. Lo disegna la classe pannello-schede in
+  // index.css, solo con :focus-visible, quindi non dopo un clic.
 };

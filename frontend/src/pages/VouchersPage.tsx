@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { createApiClient, DIMENSIONE_PAGINA, type UltimaRicarica, type TaglioRicarica, type Socio, type Voucher, type Movimento, type Tesseramento } from '../api/client';
 import SocioSelect from '../components/SocioSelect';
@@ -14,12 +14,14 @@ import IntestazioneOrdinabile from '../components/IntestazioneOrdinabile';
 import BottoneIcona from '../components/BottoneIcona';
 import { Check, ChevronUp, Eye, HandCoins, List, LoaderCircle, X } from 'lucide-react';
 import Etichetta from '../components/Etichetta';
-import { euro, dataIso, dataItaliana, oggiIso } from '../utils/formato';
+import { euro, dataIso, dataItaliana, oggiIso, leggiImporto } from '../utils/formato';
+import Campo from '../components/Campo';
+import { useControlloForm, inviatoDaBottoneDiInvio } from '../hooks/useControlloForm';
 import Modal from '../components/Modal';
 import { MarkdownView } from '../components/MarkdownEditor';
 import { theme } from '../theme';
 import { config } from '../config';
-import { ui } from '../styles/ui';
+import { CAMPO_FONT, ui } from '../styles/ui';
 import { messaggioErrore } from '../utils/errori';
 import { STATI_TESSERAMENTO } from '../utils/tesseramento';
 import { useAnni } from '../hooks/useAnni';
@@ -245,6 +247,7 @@ export default function VouchersPage() {
     setValoreRicarica('');
     setValoreToccato(false);
     setDataRicarica(oggiIso());
+    controlloRicarica.azzera();
     setPanel({ voucher, mode: 'ricarica' });
   };
 
@@ -281,6 +284,7 @@ export default function VouchersPage() {
 
   const apriNuovoVoucher = async () => {
     setVoucherForm(formVoucherVuoto);
+    controlloVoucher.azzera();
     setShowVoucherForm(true);
     try {
       const tutti = await api.getVouchers();
@@ -288,17 +292,31 @@ export default function VouchersPage() {
     } catch (e) { setError(messaggioErrore(e)); }
   };
 
+  // Controllo dei campi all'invio (spec 022, R26–R27).
+  const saldoImportato = leggiImporto(voucherForm.saldo_iniziale);
+  const controlloVoucher = useControlloForm({
+    socio: !voucherForm.socio_id ? 'Scegli il socio.' : null,
+    saldo: !voucherForm.importaSaldo || saldoImportato !== null ? null
+      : voucherForm.saldo_iniziale.trim() === '' ? 'Scrivi il saldo da importare.'
+      : 'Scrivi un importo come 12,50, con al più due decimali.',
+  });
+
+  const inviaVoucher = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!inviatoDaBottoneDiInvio(e) || saving || !controlloVoucher.valido()) return;
+    void saveVoucher();
+  };
+
   const saveVoucher = async () => {
     setSaving(true);
     try {
-      const saldoImportato = parseFloat(voucherForm.saldo_iniziale);
-      const importato = voucherForm.importaSaldo && saldoImportato > 0;
+      const importato = voucherForm.importaSaldo && (saldoImportato ?? 0) > 0;
       // Il voucher nasce senza credito acquistato: quello si registra con una
       // ricarica, l'unica voce che finisce in Ricevute. Il saldo importato
       // parte solo se l'admin ha scelto esplicitamente di importarlo.
       const nuovo = await api.createVoucher({
         socio_id: voucherForm.socio_id,
-        saldo_iniziale: importato ? saldoImportato : 0,
+        saldo_iniziale: importato ? saldoImportato ?? 0 : 0,
       });
       setShowVoucherForm(false);
       await aggiornaSaldi();
@@ -314,11 +332,33 @@ export default function VouchersPage() {
   // importo…", oppure sempre se non ci sono tagli: senza, la select sarebbe
   // vuota e la ricarica impossibile.
   const conValore = config.modalitaRicarica === 'map' && (altroImporto || tagli.length === 0);
-  const pagatoRicarica = parseFloat(importoRicarica);
-  const valoreScritto = parseFloat(valoreRicarica);
+  const pagatoRicarica = leggiImporto(importoRicarica) ?? 0;
+  const valoreScritto = leggiImporto(valoreRicarica) ?? 0;
   const valoreTroppoBasso = conValore && valoreScritto > 0 && pagatoRicarica > 0 && valoreScritto < pagatoRicarica;
-  const ricaricaValida = pagatoRicarica > 0 && !!dataRicarica
-    && (!conValore || (valoreScritto > 0 && !valoreTroppoBasso));
+
+  // Messaggio per un importo da scrivere maggiore di zero; null se va bene.
+  const erroreImporto = (testo: string, vuoto: string): string | null => {
+    const letto = leggiImporto(testo);
+    if (letto === null) return testo.trim() === '' ? vuoto : 'Scrivi un importo come 12,50, con al più due decimali.';
+    return letto > 0 ? null : "L'importo deve essere maggiore di zero.";
+  };
+  const conTagli = config.modalitaRicarica === 'map' && tagli.length > 0 && !altroImporto;
+  const controlloRicarica = useControlloForm({
+    data: !dataRicarica ? 'Scegli la data della ricarica.'
+      : primaDataAperta && dataRicarica < primaDataAperta ? `L'anno di questa data è chiuso: scegli una data dal ${dataItaliana(primaDataAperta)}.`
+      : null,
+    taglio: conTagli && !importoRicarica ? 'Scegli un taglio.' : null,
+    importo: conTagli ? null : erroreImporto(importoRicarica, "Scrivi l'importo pagato."),
+    valore: !conValore ? null
+      : erroreImporto(valoreRicarica, 'Scrivi il valore da accreditare.')
+        ?? (valoreTroppoBasso ? "Il valore accreditato non può essere inferiore all'importo pagato." : null),
+  });
+
+  const inviaRicarica = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!inviatoDaBottoneDiInvio(e) || saving || !controlloRicarica.valido()) return;
+    void saveRicarica();
+  };
   // Il taglio con lo stesso importo, se c'è: con "Altro importo…" non si
   // applica, ma va detto, perché chi l'ha scelto per sbaglio se ne accorga.
   const taglioCoincidente = conValore ? tagli.find(t => Number(t.importo) === pagatoRicarica) : undefined;
@@ -348,13 +388,13 @@ export default function VouchersPage() {
    * percentuale non configurata).
    */
   const valoreAccreditato = (() => {
-    const pagato = parseFloat(importoRicarica);
+    const pagato = leggiImporto(importoRicarica) ?? 0;
     if (config.modalitaRicarica !== 'percentage' || !(pagato > 0) || !(percentuale > 0)) return null;
     return Math.round(pagato * (1 + percentuale / 100) * 100) / 100;
   })();
 
   const saveRicarica = async () => {
-    if (panel?.mode !== 'ricarica' || !ricaricaValida) return;
+    if (panel?.mode !== 'ricarica') return;
     const voucher = panel.voucher;
     setSaving(true);
     try {
@@ -402,9 +442,9 @@ export default function VouchersPage() {
 
   // Ricarica — pannello a sé: nessuna tabella movimenti sotto.
   const pannelloRicarica = panel?.mode === 'ricarica' && (
-    <div style={stilePannello}>
+    <form noValidate onSubmit={inviaRicarica} aria-labelledby='titolo-ricarica' style={stilePannello}>
       <div style={styles.movHeader}>
-        <h3 style={styles.movTitle}>{titoloPannello('Ricarica', panel.voucher)}</h3>
+        <h2 id='titolo-ricarica' style={styles.movTitle}>{titoloPannello('Ricarica', panel.voucher)}</h2>
       </div>
       <p style={styles.hint}>
         Credito acquistato dal socio: aumenta il saldo{inRicevute && ' e compare in Ricevute'}. Gli addebiti
@@ -412,20 +452,19 @@ export default function VouchersPage() {
         {config.modalitaRicarica !== 'free' && inRicevute &&
           ' In Ricevute compare l\'importo pagato, non il valore accreditato.'}
       </p>
-      <div style={styles.field}>
-        <label style={styles.label} htmlFor='data-ricarica'>Data</label>
-        <input id='data-ricarica' type='date' style={styles.input} value={dataRicarica} min={primaDataAperta} onChange={e => setDataRicarica(e.target.value)} />
-      </div>
+      <Campo controllo={controlloRicarica} nome='data' etichetta='Data' obbligatorio>
+        {attributi => <input {...attributi} type='date' style={styles.input} value={dataRicarica} min={primaDataAperta} onChange={e => setDataRicarica(e.target.value)} />}
+      </Campo>
       {/* In modalità "map" l'importo si sceglie fra i tagli configurati
           dall'admin; l'ultima voce, "Altro importo…", apre il pagato e il
           valore da accreditare (spec 013). */}
       {config.modalitaRicarica === 'map' ? (
         <>
           {tagli.length > 0 ? (
-            <div style={styles.field}>
-              <label style={styles.label} htmlFor='taglio-ricarica'>Ricarica</label>
+            <Campo controllo={controlloRicarica} nome='taglio' etichetta='Ricarica' obbligatorio={!altroImporto}>
+              {attributi => (
               <select
-                id='taglio-ricarica'
+                {...attributi}
                 style={styles.selectPieno}
                 value={altroImporto ? ALTRO_IMPORTO : importoRicarica}
                 onChange={e => scegliTaglio(e.target.value)}
@@ -438,7 +477,8 @@ export default function VouchersPage() {
                 ))}
                 <option value={ALTRO_IMPORTO}>Altro importo…</option>
               </select>
-            </div>
+              )}
+            </Campo>
           ) : (
             // Non più un errore: la ricarica si registra lo stesso, con il
             // valore indicato. Resta scritto perché chi ha attivato i tagli se
@@ -451,27 +491,25 @@ export default function VouchersPage() {
           {conValore && (
             <div style={styles.field}>
               <div style={styles.campiAffiancati}>
-                <div style={styles.campoAffiancato}>
-                  <label style={styles.label} htmlFor='importo-ricarica'>Importo pagato (€)</label>
-                  <input
-                    id='importo-ricarica' type='number' step='0.01' min='0.01' style={styles.input}
-                    value={importoRicarica} onChange={e => cambiaPagato(e.target.value)}
-                  />
-                </div>
-                <div style={styles.campoAffiancato}>
-                  <label style={styles.label} htmlFor='valore-ricarica'>Valore accreditato (€)</label>
-                  <input
-                    id='valore-ricarica' type='number' step='0.01' min='0.01' style={styles.input}
-                    value={valoreRicarica}
-                    onChange={e => { setValoreRicarica(e.target.value); setValoreToccato(true); }}
-                  />
-                </div>
+                <Campo controllo={controlloRicarica} nome='importo' etichetta='Importo pagato (€)' obbligatorio style={styles.campoAffiancato}>
+                  {attributi => (
+                    <input
+                      {...attributi} type='text' inputMode='decimal' autoComplete='off' placeholder='es. 50,00'
+                      style={styles.input} value={importoRicarica} onChange={e => cambiaPagato(e.target.value)}
+                    />
+                  )}
+                </Campo>
+                <Campo controllo={controlloRicarica} nome='valore' etichetta='Valore accreditato (€)' obbligatorio style={styles.campoAffiancato}>
+                  {attributi => (
+                    <input
+                      {...attributi} type='text' inputMode='decimal' autoComplete='off' placeholder='es. 55,00'
+                      style={styles.input} value={valoreRicarica}
+                      onChange={e => { setValoreRicarica(e.target.value); setValoreToccato(true); }}
+                    />
+                  )}
+                </Campo>
               </div>
-              {valoreTroppoBasso ? (
-                <p style={styles.hintErrore}>
-                  Il valore accreditato non può essere inferiore all'importo pagato.
-                </p>
-              ) : pagatoRicarica > 0 && valoreScritto > 0 && (
+              {!valoreTroppoBasso && pagatoRicarica > 0 && valoreScritto > 0 && (
                 <p style={styles.hintCampo}>
                   Il socio paga <strong>{euro(pagatoRicarica)}</strong>, sul voucher vanno{' '}
                   <strong>{euro(valoreScritto)}</strong>.
@@ -484,15 +522,21 @@ export default function VouchersPage() {
           )}
         </>
       ) : (
-        <div style={styles.field}>
-          <label style={styles.label} htmlFor='importo-ricarica'>Importo pagato (€)</label>
-          <input id='importo-ricarica' type='number' step='0.01' min='0.01' style={styles.input} value={importoRicarica} onChange={e => setImportoRicarica(e.target.value)} />
-          {valoreAccreditato !== null && (
+        <Campo
+          controllo={controlloRicarica} nome='importo' etichetta='Importo pagato (€)' obbligatorio
+          sotto={valoreAccreditato !== null && (
             <p style={styles.hintCampo}>
               Sul voucher verranno accreditati <strong>{euro(valoreAccreditato)}</strong>.
             </p>
           )}
-        </div>
+        >
+          {attributi => (
+            <input
+              {...attributi} type='text' inputMode='decimal' autoComplete='off' placeholder='es. 50,00'
+              style={styles.input} value={importoRicarica} onChange={e => setImportoRicarica(e.target.value)}
+            />
+          )}
+        </Campo>
       )}
       <div style={styles.formActions}>
         <BottoneIcona icona={X} etichetta='Annulla' onClick={() => setPanel(null)} />
@@ -500,19 +544,19 @@ export default function VouchersPage() {
           icona={saving ? LoaderCircle : Check}
           variante='primario'
           etichetta={saving ? 'Salvataggio in corso' : 'Salva la ricarica'}
-          onClick={saveRicarica}
-          disabled={saving || !ricaricaValida}
+          invia
+          disabled={saving}
           inCorso={saving}
         />
       </div>
-    </div>
+    </form>
   );
 
   // Dettaglio movimenti — pannello a sé: nessun bottone "Ricarica".
   const pannelloMovimenti = panel?.mode === 'movimenti' && (
     <div style={stilePannello}>
       <div style={styles.movHeader}>
-        <h3 style={styles.movTitle}>{titoloPannello('Movimenti', panel.voucher)}</h3>
+        <h2 style={styles.movTitle}>{titoloPannello('Movimenti', panel.voucher)}</h2>
       </div>
 
       <TableScroll>
@@ -572,23 +616,25 @@ export default function VouchersPage() {
   return (
     <div style={{ ...styles.page, ...(isMobile ? { padding: 16 } : {}) }}>
       <div style={styles.header}>
-        <h2 style={styles.title}>Voucher prepagati</h2>
+        <h1 style={styles.title}>Voucher prepagati</h1>
         {user?.isAdmin && <button style={styles.btn} onClick={apriNuovoVoucher}>+ Nuovo voucher</button>}
       </div>
       {error && <Avviso tipo='errore' messaggio={error} onChiudi={() => setError('')} />}
 
       {showVoucherForm && (
-        <div style={styles.formCard}>
-          <h3 style={styles.formTitle}>Nuovo voucher</h3>
-          <div style={styles.field}>
-            <label style={styles.label}>Socio</label>
-            <SocioSelect
-              soci={soci.filter(s => !sociConVoucher.has(s.id))}
-              value={voucherForm.socio_id}
-              onChange={id => setVoucherForm({ ...voucherForm, socio_id: id })}
-              placeholder='Cerca socio senza voucher...'
-            />
-          </div>
+        <form noValidate onSubmit={inviaVoucher} aria-labelledby='titolo-nuovo-voucher' style={styles.formCard}>
+          <h2 id='titolo-nuovo-voucher' style={styles.formTitle}>Nuovo voucher</h2>
+          <Campo controllo={controlloVoucher} nome='socio' etichetta='Socio' obbligatorio>
+            {attributi => (
+              <SocioSelect
+                {...attributi}
+                soci={soci.filter(s => !sociConVoucher.has(s.id))}
+                value={voucherForm.socio_id}
+                onChange={id => setVoucherForm({ ...voucherForm, socio_id: id })}
+                placeholder='Cerca socio senza voucher...'
+              />
+            )}
+          </Campo>
           <p style={styles.hintCampo}>
             Il voucher nasce senza credito. L'importo acquistato dal socio si registra subito dopo con una
             ricarica{inRicevute && ', che compare in Ricevute'}.
@@ -613,8 +659,15 @@ export default function VouchersPage() {
                   {inRicevute && ' e non compare in Ricevute'}. Per un voucher nuovo lascia la spunta
                   disattivata e registra il credito acquistato con una ricarica.
                 </p>
-                <label style={styles.label} htmlFor='saldo-importato'>Saldo importato (€)</label>
-                <input id='saldo-importato' type='number' step='0.01' min='0' style={styles.input} value={voucherForm.saldo_iniziale} onChange={e => setVoucherForm({ ...voucherForm, saldo_iniziale: e.target.value })} />
+                <Campo controllo={controlloVoucher} nome='saldo' etichetta='Saldo importato (€)' obbligatorio style={{}}>
+                  {attributi => (
+                    <input
+                      {...attributi} type='text' inputMode='decimal' autoComplete='off' placeholder='es. 35,00'
+                      style={styles.input} value={voucherForm.saldo_iniziale}
+                      onChange={e => setVoucherForm({ ...voucherForm, saldo_iniziale: e.target.value })}
+                    />
+                  )}
+                </Campo>
               </div>
             )}
           </div>
@@ -624,12 +677,12 @@ export default function VouchersPage() {
               icona={saving ? LoaderCircle : Check}
               variante='primario'
               etichetta={saving ? 'Salvataggio in corso' : 'Salva il voucher'}
-              onClick={saveVoucher}
-              disabled={saving || !voucherForm.socio_id}
+              invia
+              disabled={saving}
               inCorso={saving}
             />
           </div>
-        </div>
+        </form>
       )}
 
       {/* Il proprio voucher e, a destra, la propria tessera, in due colonne di
@@ -641,7 +694,7 @@ export default function VouchersPage() {
         {mostraTessera && (
           <div style={{ ...styles.mioVoucher, ...styles.cardTessera, ...(isMobile ? {} : { gridColumn: 2, gridRow: 1, minWidth: 0 }) }}>
             <div style={styles.cardTesseraTitolo}>
-              <h3 style={styles.movTitle}>La tua tessera</h3>
+              <h2 style={styles.movTitle}>La tua tessera</h2>
               <Etichetta
                 testo={STATI_TESSERAMENTO[tessera?.stato ?? 'mai'].etichetta}
                 colore={STATI_TESSERAMENTO[tessera?.stato ?? 'mai'].colore}
@@ -675,7 +728,7 @@ export default function VouchersPage() {
           ...(isMobile ? {} : { gridColumn: 1, gridRow: 1 }),
           ...(pannelloSottoLeCard ? styles.mioVoucherUnito : {}),
         }}>
-          <h3 style={styles.movTitle}>Il tuo voucher</h3>
+          <h2 style={styles.movTitle}>Il tuo voucher</h2>
           {mioVoucher ? (
             <div style={styles.mioVoucherCorpo}>
               <div style={styles.mioVoucherDati}>
@@ -724,14 +777,17 @@ export default function VouchersPage() {
       {/* Admin e istruttore vedono i voucher di tutti i soci; un socio solo
           il proprio, già nella card qui sopra. */}
       {mostraTabella && (
-        <div style={styles.filterRow}>
+        <search style={styles.filterRow}>
           <input
+            type='search'
             style={styles.filterInput}
+            aria-label='Cerca voucher per socio'
+            autoCorrect='off' autoCapitalize='off' spellCheck={false}
             placeholder='Cerca per socio...'
             value={filter}
             onChange={e => setFilter(e.target.value)}
           />
-        </div>
+        </search>
       )}
 
       <div style={styles.grid}>
@@ -840,7 +896,6 @@ const styles: Record<string, React.CSSProperties> = {
   formTitle: { margin: '0 0 16px', fontSize: 16, fontWeight: 700 },
   hint: { fontSize: 13, color: '#666', marginTop: 0, marginBottom: 16 },
   hintCampo: { fontSize: 12, color: '#666', margin: '6px 0 0' },
-  hintErrore: { fontSize: 12, color: theme.danger, margin: '6px 0 0' },
   // Al posto della select dei tagli: sta sopra i campi, e senza spazio sotto
   // si attaccherebbe all'etichetta "Importo pagato".
   notaSenzaTagli: { fontSize: 12, color: '#666', margin: '0 0 14px' },
@@ -860,7 +915,7 @@ const styles: Record<string, React.CSSProperties> = {
   notaTesto: { whiteSpace: 'pre-wrap', fontSize: 14, color: '#333', lineHeight: 1.5 },
   detailLabel: { color: '#666', fontWeight: 500 },
   filterRow: { display: 'flex', gap: 12, marginBottom: 16, flexWrap: 'wrap' },
-  filterSelect: { padding: '8px 12px', borderRadius: 6, border: '1px solid #ddd', fontSize: 14, background: '#fff' },
+  filterSelect: { padding: '8px 12px', borderRadius: 6, border: '1px solid #ddd', fontSize: CAMPO_FONT, background: '#fff' },
   grid: { display: 'flex', flexDirection: 'column', gap: 32 },
   tr: { borderBottom: '1px solid #f1f5f9', cursor: 'pointer' },
   trSelected: { background: '#eff6ff' },

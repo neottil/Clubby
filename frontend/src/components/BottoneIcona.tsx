@@ -19,7 +19,13 @@ interface BottoneIconaProps {
   etichetta: string;
   /** Suggerimento diverso dall'etichetta, quando c'è altro da spiegare. */
   title?: string;
-  onClick: () => void;
+  /** Facoltativo per il bottone di invio di un form: lì agisce l'onSubmit. */
+  onClick?: () => void;
+  /**
+   * Bottone di invio del form che lo contiene (spec 022, R23): type="submit",
+   * così anche Invio in un campo lo preme. Tutti gli altri sono type="button".
+   */
+  invia?: boolean;
   disabled?: boolean;
   /** `pericolo` per le azioni distruttive (rosso), `primario` per quelle evidenziate. */
   variante?: 'normale' | 'pericolo' | 'primario';
@@ -42,7 +48,7 @@ interface BottoneIconaProps {
  */
 export default function BottoneIcona({
   icona: Icona, iconaSecondaria: IconaSecondaria, etichetta, title, onClick,
-  disabled, variante = 'normale', ariaExpanded, inCorso, style,
+  invia = false, disabled, variante = 'normale', ariaExpanded, inCorso, style,
 }: BottoneIconaProps) {
   const inTabella = useContext(ContestoTabella);
   const stile: CSSProperties = {
@@ -58,7 +64,7 @@ export default function BottoneIcona({
   };
   return (
     <button
-      type='button'
+      type={invia ? 'submit' : 'button'}
       className={inTabella ? 'btn-icona-nudo' : undefined}
       style={stile}
       onClick={onClick}

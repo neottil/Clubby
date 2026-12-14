@@ -23,6 +23,9 @@
  * Invio per email (spec 017): alla conferma "Crea e invia" o "Crea", poi una
  * domanda se scaricare il PDF (che prima si scaricava da solo); da Ricevute
  * emesse il reinvio di una ricevuta e l'invio di più ricevute insieme.
+ *
+ * Archivio zip (spec 021): da Ricevute emesse si scaricano in un file solo le
+ * ricevute selezionate, o quelle di un anno o di un mese.
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -30,6 +33,7 @@ import { useAuth } from '../auth/AuthContext';
 import {
   createApiClient, DIMENSIONE_PAGINA,
   type VoceDocumento, type Socio, type Documento, type AnteprimaDocumento, type DocumentoEmesso, type UltimoInvio,
+  type CriterioArchivio,
 } from '../api/client';
 import SocioSelect from '../components/SocioSelect';
 import DateRangeFilter, { dataCompleta } from '../components/DateRangeFilter';
@@ -43,7 +47,7 @@ import Tabs from '../components/Tabs';
 import ApriRicevuta from '../components/ApriRicevuta';
 import BottoneIcona from '../components/BottoneIcona';
 import { Plus, Send, X } from 'lucide-react';
-import { apriPdfBase64 } from '../utils/ricevuta';
+import { apriPdfBase64, scaricaBlob } from '../utils/ricevuta';
 import RicevutaEmessa from '../components/RicevutaEmessa';
 import { BottoneEmetti, CampoInvia } from '../components/SceltaInvio';
 import { useSceltaInvio } from '../hooks/useSceltaInvio';
@@ -85,6 +89,8 @@ export default function RicevutePage() {
 
   const da = dataCompleta(dataDa);
   const a  = dataCompleta(dataA);
+  const socioScelto = soci.find(s => s.id === socioId);
+  const nomeSocio = socioScelto ? `${socioScelto.cognome} ${socioScelto.nome}` : '';
 
   return (
     <div style={styles.page}>
@@ -133,7 +139,16 @@ export default function RicevutePage() {
           {
             id: 'emesse',
             etichetta: 'Ricevute emesse',
-            contenuto: <SchedaDocumenti api={api} socioId={socioId} da={da} a={a} emailConfigurata={emailConfigurata} />,
+            contenuto: (
+              <SchedaDocumenti
+                api={api}
+                socioId={socioId}
+                nomeSocio={nomeSocio}
+                da={da}
+                a={a}
+                emailConfigurata={emailConfigurata}
+              />
+            ),
           },
         ]}
       />
@@ -770,8 +785,8 @@ function ModaleRicevutaLibera({ api, onChiudi, onEmessa }: {
 // Scheda "Ricevute emesse"
 // =====================================================================
 
-function SchedaDocumenti({ api, socioId, da, a, emailConfigurata }: {
-  api: Api; socioId: string; da?: string; a?: string; emailConfigurata: boolean | null;
+function SchedaDocumenti({ api, socioId, nomeSocio, da, a, emailConfigurata }: {
+  api: Api; socioId: string; nomeSocio: string; da?: string; a?: string; emailConfigurata: boolean | null;
 }) {
   const [documenti, setDocumenti]     = useState<Documento[]>([]);
   const [total, setTotal]             = useState(0);
@@ -783,6 +798,10 @@ function SchedaDocumenti({ api, socioId, da, a, emailConfigurata }: {
   // Invio per email (spec 017): una ricevuta, o le selezionate.
   const [daInviare, setDaInviare]     = useState<Documento | null>(null);
   const [invioMultiplo, setInvioMultiplo] = useState(false);
+
+  // Archivio zip (spec 021): le selezionate, o un periodo dalla finestra.
+  const [scaricando, setScaricando]   = useState(false);
+  const [perPeriodo, setPerPeriodo]   = useState(false);
 
   const richiestaCorrente = useRef(0);
 
@@ -852,20 +871,47 @@ function SchedaDocumenti({ api, socioId, da, a, emailConfigurata }: {
   const inviabile = (d: Documento) => d.canale_invio === 'push' || !!emailConfigurata;
   const multiploSpento = selezione.quanti === 0 || !selezionati.some(inviabile);
 
+  const scaricaSelezionate = async () => {
+    setScaricando(true);
+    setErrore('');
+    try {
+      const { blob, nomeFile } = await api.scaricaArchivio({ ids: selezione.ids });
+      scaricaBlob(blob, nomeFile);
+    } catch (e) {
+      setErrore(messaggioErrore(e));
+    } finally {
+      setScaricando(false);
+    }
+  };
+  const scaricaSpento = selezione.quanti === 0 || scaricando;
+
   return (
     <>
       {errore && <Avviso tipo='errore' messaggio={errore} onChiudi={() => setErrore('')} />}
 
       <div style={styles.barraEmissione}>
-        <span />
-        <button
-          style={{ ...styles.btn, ...(multiploSpento ? styles.btnSpento : {}) }}
-          onClick={() => setInvioMultiplo(true)}
-          disabled={multiploSpento}
-          title={selezione.quanti === 0 ? 'Seleziona le ricevute da inviare' : multiploSpento ? motivoInvio : undefined}
-        >
-          Invia selezionate ({selezione.quanti})
+        <button style={styles.btnSecondario} onClick={() => setPerPeriodo(true)}>
+          Scarica per periodo…
         </button>
+        <div style={styles.azioni}>
+          <button
+            style={{ ...styles.btnSecondario, ...(scaricaSpento ? styles.btnSpento : {}) }}
+            onClick={scaricaSelezionate}
+            disabled={scaricaSpento}
+            aria-busy={scaricando}
+            title={selezione.quanti === 0 ? 'Seleziona le ricevute da scaricare' : undefined}
+          >
+            {scaricando ? 'Scaricamento…' : `Scarica selezionate (${selezione.quanti})`}
+          </button>
+          <button
+            style={{ ...styles.btn, ...(multiploSpento ? styles.btnSpento : {}) }}
+            onClick={() => setInvioMultiplo(true)}
+            disabled={multiploSpento}
+            title={selezione.quanti === 0 ? 'Seleziona le ricevute da inviare' : multiploSpento ? motivoInvio : undefined}
+          >
+            Invia selezionate ({selezione.quanti})
+          </button>
+        </div>
       </div>
 
       {!caricato ? (
@@ -978,7 +1024,147 @@ function SchedaDocumenti({ api, socioId, da, a, emailConfigurata }: {
           onFine={rimaste => { setInvioMultiplo(false); selezione.imposta(rimaste); }}
         />
       )}
+
+      {perPeriodo && (
+        <ModaleScaricaPeriodo
+          api={api}
+          socioId={socioId}
+          nomeSocio={nomeSocio}
+          onChiudi={() => setPerPeriodo(false)}
+        />
+      )}
     </>
+  );
+}
+
+// =====================================================================
+// Scarica per periodo (spec 021)
+// =====================================================================
+
+const MESI = [
+  'gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno',
+  'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre',
+];
+
+/** Primo e ultimo giorno di un mese, "YYYY-MM-DD". */
+function estremiMese(anno: number, mese: number): { da: string; a: string } {
+  const mm = String(mese).padStart(2, '0');
+  const ultimo = new Date(anno, mese, 0).getDate();
+  return { da: `${anno}-${mm}-01`, a: `${anno}-${mm}-${String(ultimo).padStart(2, '0')}` };
+}
+
+/**
+ * La finestra dell'estrazione rapida: anno e mese (o tutto l'anno), quante
+ * ricevute ci sono, Scarica. Segue il filtro per socio dell'elenco: senza
+ * socio tutte le ricevute del periodo, con un socio solo le sue (R23). Le date
+ * da/a dell'elenco non contano: il periodo è quello scelto qui.
+ *
+ * Il selettore Anno sta qui e non sopra l'elenco: la spec 015 lo ha scartato
+ * negli elenchi, ma qui l'anno è proprio la cosa che si sceglie.
+ */
+function ModaleScaricaPeriodo({ api, socioId, nomeSocio, onChiudi }: {
+  api: Api; socioId: string; nomeSocio: string; onChiudi: () => void;
+}) {
+  const { anni } = useAnni();
+  const corrente = annoCorrente();
+  // Dal più recente: è quello che si scarica più spesso.
+  const anniScelta = useMemo(() => {
+    const elenco = anni.map(x => x.anno);
+    if (!elenco.includes(corrente)) elenco.push(corrente);
+    return elenco.sort((x, y) => y - x);
+  }, [anni, corrente]);
+
+  const [anno, setAnno] = useState(corrente);
+  const [mese, setMese] = useState(0); // 0 = tutto l'anno
+  const [quante, setQuante] = useState<number | null>(null);
+  const [scaricando, setScaricando] = useState(false);
+  const [errore, setErrore] = useState('');
+
+  // Quante ricevute ha il periodo: lo stesso elenco di Ricevute emesse, con
+  // una riga sola, per il totale. Sul mese per data, come lo zip.
+  useEffect(() => {
+    let attuale = true;
+    setQuante(null);
+    const periodo = mese ? estremiMese(anno, mese) : { anno };
+    api.getDocumenti({ ...periodo, socio_id: socioId || undefined, limit: 1 })
+      .then(r => { if (attuale) setQuante(r.total); })
+      .catch(e => { if (attuale) setErrore(messaggioErrore(e)); });
+    return () => { attuale = false; };
+  }, [anno, mese, socioId]);
+
+  const descrizione = mese ? `${MESI[mese - 1]} ${anno}` : String(anno);
+
+  const scarica = async () => {
+    setScaricando(true);
+    setErrore('');
+    try {
+      const criterio: CriterioArchivio = {
+        anno,
+        ...(mese ? { mese } : {}),
+        ...(socioId ? { socio_id: socioId } : {}),
+      };
+      const { blob, nomeFile } = await api.scaricaArchivio(criterio);
+      scaricaBlob(blob, nomeFile);
+      onChiudi();
+    } catch (e) {
+      setErrore(messaggioErrore(e));
+    } finally {
+      setScaricando(false);
+    }
+  };
+
+  const spento = !quante || scaricando;
+
+  return (
+    <Modal
+      title='Scarica per periodo'
+      width={420}
+      onClose={onChiudi}
+      footer={
+        <>
+          <BottoneIcona icona={X} etichetta='Annulla' onClick={onChiudi} disabled={scaricando} />
+          <button
+            style={{ ...styles.btn, ...(spento ? styles.btnSpento : {}) }}
+            onClick={scarica}
+            disabled={spento}
+            aria-busy={scaricando}
+          >
+            {scaricando ? 'Scaricamento…' : 'Scarica'}
+          </button>
+        </>
+      }
+    >
+      {errore && <Avviso tipo='errore' messaggio={errore} onChiudi={() => setErrore('')} />}
+      <div style={styles.formLibera}>
+        <label style={styles.campo}>
+          Anno
+          <select style={styles.input} value={anno} onChange={e => setAnno(Number(e.target.value))}>
+            {anniScelta.map(x => <option key={x} value={x}>{x}</option>)}
+          </select>
+        </label>
+        <label style={styles.campo}>
+          Mese
+          <select style={styles.input} value={mese} onChange={e => setMese(Number(e.target.value))}>
+            <option value={0}>Tutto l'anno</option>
+            {MESI.map((nome, i) => <option key={nome} value={i + 1}>{nome.charAt(0).toUpperCase() + nome.slice(1)}</option>)}
+          </select>
+        </label>
+        <p style={styles.riepilogo} aria-live='polite'>
+          {quante === null
+            ? 'Conto le ricevute…'
+            : quante === 0
+              ? `Nessuna ricevuta in ${descrizione}.`
+              : `${quante} ${quante === 1 ? 'ricevuta' : 'ricevute'} in ${descrizione}.`}
+        </p>
+        <p style={styles.notaLibera}>
+          {socioId
+            ? `Solo le ricevute di ${nomeSocio}, come nel filtro sopra l'elenco.`
+            : 'Tutte le ricevute del periodo, di ogni socio, anche le libere.'}{' '}
+          Le date impostate sopra l'elenco non contano. Nello zip, oltre ai PDF, c'è elenco.csv
+          con numero, data, intestatario, causale e importo, da aprire con Excel.
+        </p>
+      </div>
+    </Modal>
   );
 }
 

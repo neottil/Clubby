@@ -172,6 +172,10 @@ paths:
 
         A modulo tesseramento attivo la pagina dell'admin porta anche `numero_tessera`
         (il numero del tesseramento più recente), su cui si cerca e si ordina.
+
+        Telefono (spec 021): una ricerca di sole cifre, spazi, separatori e un `+`
+        iniziale si confronta anche con il telefono, dopo averne tolto spazi e
+        separatori, in qualunque punto (`333 123`, `4567` trovano `3331234567`).
       parameters:
         - $ref: '#/components/parameters/Q'
         - name: sort
@@ -1380,6 +1384,83 @@ paths:
           $ref: '#/components/responses/NonTrovato'
 
   # ---------------------------------------------------------------------------
+  /api/documenti/archivio:
+    post:
+      tags: [Documenti]
+      summary: Zip delle ricevute
+      description: |
+        Solo admin, modulo ricevute (spec 021). Uno zip con i PDF **conservati** al
+        momento dell'emissione (non rigenerati), con il nome del download singolo
+        (`ricevuta_<anno>_<numero>.pdf`) in ordine di anno e numero, più `elenco.csv`
+        (primo file): Numero, Data, Intestatario, Causale, Importo, File; UTF-8 con BOM,
+        separatore `;`, virgola decimale, per Excel in italiano.
+
+        Due forme del corpo, mescolarle è un 400:
+        - `ids`: le ricevute indicate (al più 1000; un id ripetuto vale una volta);
+        - `anno`, con `mese` (1–12) e `socio_id` facoltativi: le ricevute dell'anno di
+          numerazione, del mese per data della ricevuta, del solo socio (senza le
+          libere) se indicato.
+
+        Lo zip si scrive in streaming. Nome: `ricevute_<anno>[_<mm>][_<cognome>_<nome>].zip`
+        o `ricevute_selezionate_<aaaa-mm-gg>.zip`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  required: [ids]
+                  properties:
+                    ids:
+                      type: array
+                      minItems: 1
+                      maxItems: 1000
+                      items:
+                        type: string
+                        format: uuid
+                - type: object
+                  required: [anno]
+                  properties:
+                    anno:
+                      type: integer
+                      minimum: 2000
+                      maximum: 2100
+                    mese:
+                      type: integer
+                      minimum: 1
+                      maximum: 12
+                    socio_id:
+                      type: string
+                      format: uuid
+      responses:
+        '200':
+          description: Lo zip
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+              description: '`attachment; filename="ricevute_2026_03.zip"`'
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/RichiestaNonValida'
+        '401':
+          $ref: '#/components/responses/NonAutenticato'
+        '403':
+          $ref: '#/components/responses/AccessoNegato'
+        '404':
+          description: |
+            Una ricevuta indicata non esiste, il socio non esiste, o il periodo non ha
+            ricevute ("Nessuna ricevuta emessa in marzo 2026"); anche a modulo spento.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errore'
+
   /api/documenti/{id}/invio:
     post:
       tags: [Documenti]
@@ -2317,6 +2398,9 @@ components:
           type: [string, 'null']
         telefono:
           type: [string, 'null']
+          description: |
+            Senza spazi né separatori, `+` solo in testa (spec 021): `3331234567`,
+            `+393331234567`. Il formato di lettura (`333 123 4567`) è del frontend.
         data_iscrizione:
           type: string
           format: date
@@ -2363,6 +2447,10 @@ components:
           type: string
         telefono:
           type: string
+          description: |
+            Si salva senza spazi né separatori (spazi, punti, trattini, barre,
+            parentesi), `0039` come `+39`; vuoto = null. Altri caratteri (lettere, un
+            `+` in mezzo) = 400 (spec 021).
         data_iscrizione:
           type: string
           format: date
@@ -2382,6 +2470,10 @@ components:
           type: string
         telefono:
           type: string
+          description: |
+            Si salva senza spazi né separatori (spazi, punti, trattini, barre,
+            parentesi), `0039` come `+39`; vuoto = null. Altri caratteri (lettere, un
+            `+` in mezzo) = 400 (spec 021).
         note:
           type: string
 

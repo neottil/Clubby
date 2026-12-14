@@ -37,4 +37,8 @@ docs {
   L'id del socio creato viene salvato in socio_id per le richieste successive.
   
   data_iscrizione è opzionale (default: oggi).
+
+  telefono (spec 021): si salva senza spazi né separatori, "333 123-4567"
+  diventa "3331234567", "0039 ..." diventa "+39..."; vuoto = null; lettere
+  = 400. La risposta porta il valore salvato.
 }

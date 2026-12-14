@@ -48,7 +48,8 @@ riferimenti che lo citano negli incontri e nelle abilitazioni — che stanno in 
 dove nessuna foreign key può ripulirli — restano validi.
 
 Nome, cognome e telefono restano invece modificabili da un admin in qualunque momento: di quelli
-la scheda socio è l'unica fonte, non una copia.
+la scheda socio è l'unica fonte, non una copia. Il telefono si salva senza spazi né separatori e si mostra
+formattato, `333 123 4567` (spec 021).
 
 ## Admin principale
 

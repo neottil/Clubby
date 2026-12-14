@@ -14,7 +14,7 @@
  * partite, e si riprova solo il resto.
  */
 
-import { useState, type CSSProperties } from 'react';
+import { useState, type CSSProperties, type FormEvent } from 'react';
 import { MailCheck, MailWarning } from 'lucide-react';
 import type { createApiClient, Documento, UltimoInvio } from '../api/client';
 import Modal from './Modal';
@@ -26,6 +26,8 @@ import { descriviInvio, inviaUna, notificaNonConsegnata, type DaInviare } from '
 import { messaggioErrore } from '../utils/errori';
 import { MOTIVO_EMAIL_NON_CONFIGURATA } from '../hooks/useEmailRicevute';
 import { ui } from '../styles/ui';
+import Campo from './Campo';
+import { useControlloForm, inviatoDaBottoneDiInvio, type ControlloForm } from '../hooks/useControlloForm';
 import { theme } from '../theme';
 
 type Api = ReturnType<typeof createApiClient>;
@@ -70,31 +72,43 @@ function opzioniNotifica(notificaFallita: boolean, emailConfigurata: boolean | n
   ];
 }
 
-/** Perché Invia per email è spento con questo indirizzo, o undefined se si può inviare. */
-function motivoIndirizzo(pulito: string): string | undefined {
-  if (indirizzoValido(pulito)) return undefined;
-  return pulito ? 'L\'indirizzo email non è valido' : 'Scrivi a chi inviare la ricevuta';
+/**
+ * Messaggio sotto il campo Invia a quando l'indirizzo non va (spec 022, R26),
+ * o null se si può inviare. Il bottone non si spegne più per l'indirizzo (R29).
+ */
+function erroreIndirizzo(pulito: string): string | null {
+  if (indirizzoValido(pulito)) return null;
+  return pulito ? 'L\'indirizzo non è valido: scrivilo come nome@esempio.it.' : 'Scrivi a chi inviare la ricevuta.';
 }
 
-/** Il campo dell'indirizzo per l'email "solo per questa volta", con Invia per email scelto. */
-function CampoEmailUnaVolta({ valore, onCambia }: { valore: string; onCambia: (v: string) => void }) {
+/** Il campo Invia a, con la nota che dice che cosa succede all'indirizzo. */
+function CampoInviaA({ controllo, valore, onCambia, nota }: {
+  controllo: ControlloForm<'destinatario'>;
+  valore: string;
+  onCambia: (v: string) => void;
+  nota: string;
+}) {
   return (
-    <label style={styles.campo}>
-      Invia a
-      <input
-        type='email'
-        style={ui.input}
-        value={valore}
-        onChange={e => onCambia(e.target.value)}
-        placeholder='indirizzo@esempio.it'
-        autoFocus
-        autoComplete='off'
-        maxLength={254}
-      />
-      <span style={styles.nota}>Solo per questa volta: il socio continua a ricevere le prossime come ha scelto.</span>
-    </label>
+    <Campo controllo={controllo} nome='destinatario' etichetta='Invia a' obbligatorio sotto={<p style={styles.nota}>{nota}</p>}>
+      {attributi => (
+        <input
+          {...attributi}
+          type='email'
+          style={ui.input}
+          value={valore}
+          onChange={e => onCambia(e.target.value)}
+          placeholder='indirizzo@esempio.it'
+          autoFocus
+          data-autofocus
+          autoComplete='off'
+          maxLength={254}
+        />
+      )}
+    </Campo>
   );
 }
+
+const NOTA_UNA_VOLTA = 'Solo per questa volta: il socio continua a ricevere le prossime come ha scelto.';
 
 /**
  * Notifica o email, nel corpo del passo finale dell'emissione (spec 019 S3,
@@ -116,8 +130,14 @@ export function InvioNotificaOEmail({ api, documento, emailProposta, emailConfig
   const [errore, setErrore] = useState('');
   const pulito = destinatario.trim();
   const perEmail = modo === 'email';
-  const motivo = perEmail ? motivoIndirizzo(pulito) : undefined;
-  const spento = !!motivo || (perEmail && !emailConfigurata);
+  const spento = perEmail && !emailConfigurata;
+  const controllo = useControlloForm({ destinatario: perEmail ? erroreIndirizzo(pulito) : null });
+
+  const onSubmit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!inviatoDaBottoneDiInvio(e) || inCorso || spento || !controllo.valido()) return;
+    void invia();
+  };
 
   const invia = async () => {
     setInCorso(true);
@@ -134,22 +154,22 @@ export function InvioNotificaOEmail({ api, documento, emailProposta, emailConfig
   };
 
   return (
-    <div style={styles.nonConsegnata}>
+    <form noValidate onSubmit={onSubmit} aria-label='Invio della ricevuta' style={styles.nonConsegnata}>
       {errore && <Avviso tipo='errore' messaggio={errore} onChiudi={() => setErrore('')} />}
-      {perEmail && <CampoEmailUnaVolta valore={destinatario} onCambia={setDestinatario} />}
+      {perEmail && <CampoInviaA controllo={controllo} valore={destinatario} onCambia={setDestinatario} nota={NOTA_UNA_VOLTA} />}
       <div style={styles.azioniRiga}>
         <BottoneConMenu
           opzioni={opzioniNotifica(notificaFallita, emailConfigurata)}
           valore={modo}
           onCambia={setModo}
-          onClick={invia}
+          invia
           disabled={spento}
-          title={motivo}
+          title={spento ? MOTIVO_EMAIL_NON_CONFIGURATA : undefined}
           inCorso={inCorso}
           testoInCorso='Invio...'
         />
       </div>
-    </div>
+    </form>
   );
 }
 
@@ -198,17 +218,25 @@ export function ModaleInvio({ api, documento, emailConfigurata, onInviata, onChi
     }
   };
 
-  const motivo = perEmail
-    ? (emailConfigurata === false ? MOTIVO_EMAIL_NON_CONFIGURATA : motivoIndirizzo(pulito))
-    : undefined;
   // Finché non si sa se la casella è configurata (null) l'email non parte.
-  const spento = !!motivo || (perEmail && !emailConfigurata);
+  // L'indirizzo sbagliato non spegne il bottone: lo dice il messaggio sotto
+  // il campo all'invio (spec 022, R26 e R29).
+  const motivo = perEmail && emailConfigurata === false ? MOTIVO_EMAIL_NON_CONFIGURATA : undefined;
+  const spento = perEmail && !emailConfigurata;
+  const controllo = useControlloForm({ destinatario: perEmail ? erroreIndirizzo(pulito) : null });
+
+  const onSubmit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!inviatoDaBottoneDiInvio(e) || inCorso || spento || !controllo.valido()) return;
+    void invia();
+  };
 
   return (
     <Modal
       title={`Invia la ricevuta ${codice}`}
       width={440}
       onClose={() => { if (!inCorso) onChiudi(); }}
+      onSubmit={onSubmit}
       footer={
         <>
           <button type='button' style={ui.btnSecondary} onClick={onChiudi} disabled={inCorso}>Annulla</button>
@@ -217,7 +245,7 @@ export function ModaleInvio({ api, documento, emailConfigurata, onInviata, onChi
               opzioni={opzioniNotifica(fallita, emailConfigurata)}
               valore={modo}
               onCambia={setModo}
-              onClick={invia}
+              invia
               disabled={spento}
               title={motivo}
               inCorso={inCorso}
@@ -225,11 +253,10 @@ export function ModaleInvio({ api, documento, emailConfigurata, onInviata, onChi
             />
           ) : (
             <button
-              type='button'
+              type='submit'
               style={{ ...ui.btn, ...(inCorso || spento ? ui.btnDisabilitato : {}) }}
-              onClick={invia}
               disabled={inCorso || spento}
-              title={emailConfigurata === false ? MOTIVO_EMAIL_NON_CONFIGURATA : undefined}
+              title={motivo}
             >
               {inCorso ? 'Invio...' : 'Invia'}
             </button>
@@ -249,27 +276,17 @@ export function ModaleInvio({ api, documento, emailConfigurata, onInviata, onChi
       )}
       {perNotifica && !perEmail ? (
         <p style={styles.riga}>La ricevuta arriva al socio come ha scelto: non serve un indirizzo.</p>
-      ) : perNotifica ? (
-        <CampoEmailUnaVolta valore={destinatario} onCambia={setDestinatario} />
       ) : (
-        <label style={styles.campo}>
-          Invia a
-          <input
-            type='email'
-            style={ui.input}
-            value={destinatario}
-            onChange={e => setDestinatario(e.target.value)}
-            placeholder='indirizzo@esempio.it'
-            autoFocus
-            autoComplete='off'
-            maxLength={254}
-          />
-          <span style={styles.nota}>
-            {documento.socio_id
+        <CampoInviaA
+          controllo={controllo}
+          valore={destinatario}
+          onCambia={setDestinatario}
+          nota={perNotifica
+            ? NOTA_UNA_VOLTA
+            : documento.socio_id
               ? 'È l\'email del socio: puoi cambiarla per questo invio, la sua scheda resta com\'è.'
               : 'Una ricevuta libera non ha una scheda: l\'indirizzo resta solo come ultimo usato.'}
-          </span>
-        </label>
+        />
       )}
     </Modal>
   );
@@ -442,8 +459,7 @@ const styles: Record<string, CSSProperties> = {
   stato: { display: 'inline-flex', alignItems: 'center', verticalAlign: 'middle', marginRight: 4 },
   riga: { margin: '0 0 12px', fontSize: 14, color: '#374151', lineHeight: 1.5, overflowWrap: 'anywhere' },
   gia: { margin: '0 0 12px', fontSize: 13, color: '#92400e', background: '#fffbeb', padding: '8px 12px', borderRadius: 6, lineHeight: 1.5 },
-  campo: { display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, color: '#555' },
-  nota: { fontSize: 12, color: '#6b7280', margin: 0 },
+  nota: { fontSize: 12, color: '#6b7280', margin: '6px 0 0' },
   casella: { display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: '#374151', margin: '0 0 12px', cursor: 'pointer' },
   elenco: { margin: '0 0 12px', paddingLeft: 20, fontSize: 13, lineHeight: 1.6, maxHeight: 240, overflowY: 'auto', overflowWrap: 'anywhere' },
   nonConsegnata: { display: 'flex', flexDirection: 'column', gap: 12 },

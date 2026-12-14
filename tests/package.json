@@ -3,6 +3,7 @@
   "type": "module",
   "devDependencies": {
     "@testcontainers/postgresql": "^12.2.1",
+    "fflate": "^0.8.4",
     "pg": "^8.23.1",
     "testcontainers": "^12.2.1"
   },

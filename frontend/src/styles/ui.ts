@@ -17,11 +17,19 @@ import { theme } from '../theme';
  * quanto il testo lo è dall'altro lato. Il padding destro di 36px tiene le
  * opzioni lunghe lontane dalla freccia.
  */
+/**
+ * Dimensione del testo nei campi (spec 022, R1). Non meno di 16 px: sotto
+ * quella soglia Safari per iOS ingrandisce la pagina sul campo che riceve il
+ * focus, e non la rimpicciolisce più all'uscita. Vale per input, select e
+ * textarea; index.css la impone anche ai campi con uno stile proprio.
+ */
+export const CAMPO_FONT = 16;
+
 const frecciaSelect =
   "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%23666' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E\")";
 
 const selectBase: CSSProperties = {
-  padding: '8px 36px 8px 12px', borderRadius: 6, border: '1px solid #ddd', fontSize: 14,
+  padding: '8px 36px 8px 12px', borderRadius: 6, border: '1px solid #ddd', fontSize: CAMPO_FONT,
   minHeight: 40, boxSizing: 'border-box', backgroundColor: '#fff',
   backgroundImage: frecciaSelect, backgroundRepeat: 'no-repeat',
   backgroundPosition: 'right 12px center', backgroundSize: '12px 8px',
@@ -59,7 +67,11 @@ export const ui = {
   formCard: { background: '#fff', borderRadius: 12, padding: 24, marginBottom: 24, boxShadow: '0 2px 12px rgba(0,0,0,0.08)' },
   field: { marginBottom: 14 },
   label: { display: 'block', fontSize: 13, color: '#555', marginBottom: 4, fontWeight: 500 },
-  input: { width: '100%', padding: '8px 12px', borderRadius: 6, border: '1px solid #ddd', fontSize: 14, boxSizing: 'border-box' },
+  // Messaggio sotto un campo sbagliato (spec 022, R26) e asterisco dei campi
+  // obbligatori (R25), nascosto ai lettori di schermo: lo dice già `required`.
+  erroreCampo: { margin: '4px 0 0', fontSize: 13, color: '#b91c1c' },
+  asterisco: { color: '#b91c1c', marginLeft: 2 },
+  input: { width: '100%', padding: '8px 12px', borderRadius: 6, border: '1px solid #ddd', fontSize: CAMPO_FONT, boxSizing: 'border-box' },
   // Da aggiungere a btn/btnSmall quando il pulsante è disabilitato. Gli stili
   // inline non hanno :disabled, e senza questo un pulsante spento è identico a
   // uno attivo: si clicca e non succede niente, senza capire perché.
@@ -69,12 +81,12 @@ export const ui = {
   // occupano la riga come gli input.
   select: selectBase,
   selectPieno: { ...selectBase, width: '100%' },
-  textarea: { width: '100%', padding: '8px 12px', borderRadius: 6, border: '1px solid #ddd', fontSize: 14, minHeight: 80, boxSizing: 'border-box' },
+  textarea: { width: '100%', padding: '8px 12px', borderRadius: 6, border: '1px solid #ddd', fontSize: CAMPO_FONT, minHeight: 80, boxSizing: 'border-box' },
   formActions: { display: 'flex', gap: 12, justifyContent: 'flex-end', marginTop: 8 },
 
   // Riga dei filtri sopra un elenco
   filterRow: { display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16, flexWrap: 'wrap' },
-  filterInput: { flex: 1, minWidth: 240, padding: '8px 12px', borderRadius: 6, border: '1px solid #ddd', fontSize: 14, boxSizing: 'border-box' },
+  filterInput: { flex: 1, minWidth: 240, padding: '8px 12px', borderRadius: 6, border: '1px solid #ddd', fontSize: CAMPO_FONT, boxSizing: 'border-box' },
 
   // Tabelle
   table: { width: '100%', borderCollapse: 'collapse', background: '#fff', borderRadius: 12, overflow: 'hidden', boxShadow: '0 2px 12px rgba(0,0,0,0.06)' },

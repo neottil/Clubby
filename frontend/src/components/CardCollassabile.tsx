@@ -27,7 +27,7 @@ export default function CardCollassabile({
 
   return (
     <section style={styles.card}>
-      <h3 style={styles.titoloWrapper}>
+      <h2 style={styles.titoloWrapper}>
         <button
           type='button'
           style={styles.intestazione}
@@ -43,7 +43,7 @@ export default function CardCollassabile({
             </span>
           )}
         </button>
-      </h3>
+      </h2>
       <div id={idContenuto} hidden={!aperta} style={styles.contenuto}>
         {children}
       </div>
@@ -53,7 +53,9 @@ export default function CardCollassabile({
 
 const styles: Record<string, React.CSSProperties> = {
   card: { background: '#fff', borderRadius: 12, marginBottom: 16, boxShadow: '0 2px 12px rgba(0,0,0,0.06)', overflow: 'hidden' },
-  titoloWrapper: { margin: 0 },
+  // h2 (spec 022, R20): il titolo della pagina è l'h1. La dimensione la
+  // fissano i figli; quella del contenitore la eredita il bottone.
+  titoloWrapper: { margin: 0, fontSize: 16 },
   intestazione: {
     display: 'flex', alignItems: 'center', gap: 12, width: '100%', minHeight: 56,
     padding: '14px 24px', background: 'transparent', border: 'none', cursor: 'pointer',

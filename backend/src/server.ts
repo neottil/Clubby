@@ -17,6 +17,8 @@
 import './env.js';
 
 import http from 'http';
+import type { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { verifyToken, type RequestEvent } from './middleware/auth.js';
 import { handler as sociHandler } from './handlers/soci.js';
 import { handler as incontriHandler } from './handlers/incontri.js';
@@ -81,6 +83,7 @@ const ROUTES: Array<{
   // stesso inciampo già risolto con /api/incontri/rendiconta.
   { pattern: /^\/api\/documenti\/voci$/,             handler: documentiHandler, param: null, modulo: 'ricevute' },
   { pattern: /^\/api\/documenti\/anteprima$/,        handler: documentiHandler, param: null, modulo: 'ricevute' },
+  { pattern: /^\/api\/documenti\/archivio$/,         handler: documentiHandler, param: null, modulo: 'ricevute' },
   { pattern: /^\/api\/documenti\/([^/]+)\/invio$/,  handler: documentiHandler, param: 'id',  modulo: 'ricevute' },
   { pattern: /^\/api\/documenti\/([^/]+)$/,          handler: documentiHandler, param: 'id',  modulo: 'ricevute' },
   { pattern: /^\/api\/documenti$/,                    handler: documentiHandler, param: null, modulo: 'ricevute' },
@@ -232,12 +235,25 @@ const server = http.createServer(async (req, res) => {
       headers?: Record<string, string>;
       body?: string;
       isBase64Encoded?: boolean;
+      stream?: Readable;
     };
     res.writeHead(result.statusCode ?? 200, {
       'Content-Type': 'application/json',
       ...CORS_HEADERS,
       ...result.headers,
     });
+    // Corpo in streaming (spec 021, archivio zip): lo stato è già partito,
+    // quindi un errore a metà può solo chiudere la connessione, e il client
+    // vede un download interrotto invece di un file buono a metà.
+    if (result.stream) {
+      try {
+        await pipeline(result.stream, res);
+      } catch (err) {
+        console.error('[server] Risposta in streaming interrotta:', err);
+        res.destroy();
+      }
+      return;
+    }
     // isBase64Encoded: il corpo è binario (i PDF delle ricevute). Senza la
     // decodifica, res.end() scriverebbe la stringa base64 in UTF-8 e il file
     // arriverebbe illeggibile.

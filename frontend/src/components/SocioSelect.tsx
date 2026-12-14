@@ -1,4 +1,4 @@
-import SearchSelect from './SearchSelect';
+import SearchSelect, { type AttributiCampo } from './SearchSelect';
 
 interface Socio {
   id: string;
@@ -6,7 +6,7 @@ interface Socio {
   cognome: string;
 }
 
-interface SocioSelectProps {
+interface SocioSelectProps extends AttributiCampo {
   soci: Socio[];
   value: string;
   onChange: (id: string) => void;
@@ -16,7 +16,7 @@ interface SocioSelectProps {
 }
 
 /** Select con ricerca per la scelta di un socio (vedi SearchSelect). */
-export default function SocioSelect({ soci, value, onChange, placeholder, resetLabel }: SocioSelectProps) {
+export default function SocioSelect({ soci, value, onChange, placeholder, resetLabel, ...campo }: SocioSelectProps) {
   return (
     <SearchSelect
       options={soci}
@@ -31,6 +31,7 @@ export default function SocioSelect({ soci, value, onChange, placeholder, resetL
       placeholder={placeholder ?? 'Cerca per cognome o nome...'}
       emptyLabel='Nessun socio trovato'
       resetLabel={resetLabel}
+      {...campo}
     />
   );
 }

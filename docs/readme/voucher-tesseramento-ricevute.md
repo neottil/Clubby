@@ -49,6 +49,12 @@ quello degli anni precedenti sta in cima alla lista, dal più vecchio.
 
 Accanto alle voci c'è la **ricevuta libera**, per chi non è socio: vedi [sotto](#ricevute-libere).
 
+Da **Ricevute emesse** l'admin scarica le ricevute in **un file zip** (spec 021): *Scarica
+selezionate* prende quelle spuntate, *Scarica per periodo…* quelle di un anno o di un mese, di tutti
+i soci o del solo socio scelto nel filtro (le date del filtro non contano). Nello zip ci sono i PDF
+**conservati**, non ristampati, con lo stesso nome del download singolo, e `elenco.csv` con numero,
+data, intestatario, causale e importo, che Excel in italiano apre con un doppio clic.
+
 ## Ricevute in PDF
 
 Selezionate le voci di **un socio** — una ricevuta è intestata a una persona sola, quindi con

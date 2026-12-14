@@ -7,8 +7,10 @@
  */
 
 import { useState } from 'react';
+import { CAMPO_FONT } from '../styles/ui';
+import type { AttributiCampo } from './SearchSelect';
 
-interface PasswordInputProps {
+interface PasswordInputProps extends AttributiCampo {
   value: string;
   onChange: (valore: string) => void;
   /** Vedi l'attributo autocomplete: 'new-password' o 'current-password'. */
@@ -18,7 +20,7 @@ interface PasswordInputProps {
   placeholder?: string;
 }
 
-export default function PasswordInput({ value, onChange, autoComplete, style, id, placeholder }: PasswordInputProps) {
+export default function PasswordInput({ value, onChange, autoComplete, style, id, placeholder, ...campo }: PasswordInputProps) {
   const [mostra, setMostra] = useState(false);
   const etichetta = mostra ? 'Nascondi la password' : 'Mostra la password';
 
@@ -27,6 +29,7 @@ export default function PasswordInput({ value, onChange, autoComplete, style, id
     // destra per non finirci sotto col testo.
     <span style={styles.contenitore}>
       <input
+        {...campo}
         id={id}
         style={{ ...styles.input, ...style, paddingRight: 44 }}
         type={mostra ? 'text' : 'password'}
@@ -76,7 +79,7 @@ const styles: Record<string, React.CSSProperties> = {
   contenitore: { display: 'block', position: 'relative' },
   input: {
     display: 'block', width: '100%', marginTop: 4, padding: '10px 12px',
-    borderRadius: 6, border: '1px solid #ddd', fontSize: 15, boxSizing: 'border-box',
+    borderRadius: 6, border: '1px solid #ddd', fontSize: CAMPO_FONT, boxSizing: 'border-box',
   },
   occhio: {
     position: 'absolute', right: 4, top: 4,
