@@ -26,6 +26,11 @@ interface BottoneIconaProps {
    * così anche Invio in un campo lo preme. Tutti gli altri sono type="button".
    */
   invia?: boolean;
+  /**
+   * id del form a cui appartiene, quando il bottone non può starci dentro
+   * (una riga di tabella: un <form> non può avvolgere un <tr>).
+   */
+  form?: string;
   disabled?: boolean;
   /** `pericolo` per le azioni distruttive (rosso), `primario` per quelle evidenziate. */
   variante?: 'normale' | 'pericolo' | 'primario';
@@ -48,7 +53,7 @@ interface BottoneIconaProps {
  */
 export default function BottoneIcona({
   icona: Icona, iconaSecondaria: IconaSecondaria, etichetta, title, onClick,
-  invia = false, disabled, variante = 'normale', ariaExpanded, inCorso, style,
+  invia = false, form, disabled, variante = 'normale', ariaExpanded, inCorso, style,
 }: BottoneIconaProps) {
   const inTabella = useContext(ContestoTabella);
   const stile: CSSProperties = {
@@ -65,6 +70,7 @@ export default function BottoneIcona({
   return (
     <button
       type={invia ? 'submit' : 'button'}
+      form={form}
       className={inTabella ? 'btn-icona-nudo' : undefined}
       style={stile}
       onClick={onClick}

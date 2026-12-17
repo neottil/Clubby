@@ -1,0 +1,29 @@
+meta {
+  name: Modifica slot (istruttore)
+  type: http
+  seq: 3
+}
+
+patch {
+  url: {{base_url}}/api/calendario/{{slot_id}}
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token_istruttore}}
+}
+
+body:json {
+  {
+    "ora_inizio": "17:00",
+    "ora_fine": "18:00"
+  }
+}
+
+docs {
+  Campi facoltativi. Solo il titolare (l'admin riceve 403, un altro istruttore
+  404), fino al giorno prima: il giorno stesso 409 "puoi solo eliminarlo". Push
+  "Incontro spostato"/"Incontro cambiato" ai soci rimasti, "Nuovo incontro" ai
+  nuovi, "Non sei più in questo incontro" ai tolti.
+}

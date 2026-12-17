@@ -313,7 +313,7 @@ export default function CardLeTueRicevute({ api, apertaDiDefault = false }: { ap
 }
 
 /** Cosa controllare sul telefono: prima la piattaforma di chi legge. */
-function Istruzioni({ club }: { club: string }) {
+export function Istruzioni({ club }: { club: string }) {
   const p = piattaforma();
   const titolo = p === 'iphone' ? 'Su iPhone' : p === 'android' ? 'Su Android' : 'Sul computer';
   return (

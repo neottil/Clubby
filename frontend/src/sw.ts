@@ -66,7 +66,7 @@ clientsClaim();
 
 /** Quello che manda il backend (backend/src/service/push/notifiche.service.ts). */
 interface ContenutoNotifica {
-  tipo?: 'ricevuta' | 'prova';
+  tipo?: 'ricevuta' | 'prova' | 'calendario';
   titolo?: string;
   testo?: string;
   url?: string;

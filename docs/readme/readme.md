@@ -13,6 +13,7 @@ Questa è la documentazione del prodotto, divisa per contesto. Il
 | [Funzionalità](funzionalita.md) | cosa sa fare l'applicazione, in breve |
 | [Modello utenti e ruoli](ruoli-e-permessi.md) | socio, istruttore, admin: chi vede e chi scrive cosa; attività, abilitazioni, incontri, resoconti e rendicontazione |
 | [Voucher, tesseramento e ricevute](voucher-tesseramento-ricevute.md) | il credito prepagato, le quote, le ricevute in PDF e i moduli opzionali |
+| [Calendario degli incontri](calendario.md) | gli slot programmati dagli istruttori, chi vede cosa, colori, notifiche e giro delle 9:00 |
 | [Account, registrazione e accessi](account-e-accessi.md) | dove vivono i dati delle persone, registrazione, cambio email, sessione e password |
 | [API](api.md) | gli endpoint di backend e authorizer |
 

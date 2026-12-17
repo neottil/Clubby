@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { createApiClient, nomeIstruttore, DIMENSIONE_PAGINA, type Attivita, type Istruttore, type TaglioRicarica, type Socio, type Ruolo } from '../api/client';
@@ -6,12 +6,17 @@ import { useElencoPaginato, type Pagina } from '../hooks/useElencoPaginato';
 import CaricaAltri from '../components/CaricaAltri';
 import TableScroll from '../components/TableScroll';
 import Avviso from '../components/Avviso';
-import { euro } from '../utils/formato';
+import { euro, importoInCampo, leggiImporto, leggiDecimale, decimaleInCampo } from '../utils/formato';
+import Campo from '../components/Campo';
+import { useControlloForm, inviatoDaBottoneDiInvio } from '../hooks/useControlloForm';
 import SocioSelect from '../components/SocioSelect';
 import CardCollassabile from '../components/CardCollassabile';
 import CardAnni from '../components/CardAnni';
 import CardEmailRicevute from '../components/CardEmailRicevute';
 import CardLeTueRicevute from '../components/CardLeTueRicevute';
+import CardNotificheCalendario from '../components/CardNotificheCalendario';
+import SceltaColore from '../components/calendario/SceltaColore';
+import { COLORE_SENZA } from '../utils/calendario';
 import BottoneIcona from '../components/BottoneIcona';
 import Conferma from '../components/Conferma';
 import { useConferma } from '../hooks/useConferma';
@@ -45,23 +50,38 @@ interface UtenteRegistrato {
 const RUOLI: Ruolo[] = ['socio', 'istruttore'];
 
 /**
- * Impostazioni: quelle del club per l'admin, e "Le tue ricevute" per chiunque
- * abbia una scheda socio collegata, col modulo Ricevute (spec 019, R21). Un
- * socio o un istruttore vede solo la sua card; un admin con scheda la vede
- * sopra quelle del club; un admin senza scheda vede la pagina di sempre.
+ * Impostazioni: quelle del club per l'admin, "Le tue ricevute" per chiunque
+ * abbia una scheda socio collegata, col modulo Ricevute (spec 019, R21), e
+ * "Notifiche" per ogni account col modulo Calendario (spec 023, R39). Un
+ * socio o un istruttore vede solo le sue card; un admin le vede sopra quelle
+ * del club.
  */
 export default function ImpostazioniPage() {
   const { token, user, socioCollegato } = useAuth();
   const conCardSocio = config.moduli.ricevute && socioCollegato === true;
+  const conNotifiche = config.moduli.calendario;
   if (user?.isAdmin) {
-    return <ImpostazioniClub cardSocio={conCardSocio ? <CardLeTueRicevute api={createApiClient(token)} /> : null} />;
+    const api = createApiClient(token);
+    return (
+      <ImpostazioniClub
+        cardSocio={
+          <>
+            {conCardSocio && <CardLeTueRicevute api={api} />}
+            {conNotifiche && <CardNotificheCalendario api={api} />}
+          </>
+        }
+      />
+    );
   }
   if (socioCollegato === null && config.moduli.ricevute) return <div style={styles.loading}>Caricamento...</div>;
-  if (!conCardSocio) return <Navigate to='/soci' replace />;
+  if (!conCardSocio && !conNotifiche) return <Navigate to='/soci' replace />;
+  const api = createApiClient(token);
   return (
     <div style={styles.page}>
-      <h2 style={styles.title}>Impostazioni</h2>
-      <CardLeTueRicevute api={createApiClient(token)} apertaDiDefault />
+      <h1 style={styles.title}>Impostazioni</h1>
+      {conCardSocio && <CardLeTueRicevute api={api} apertaDiDefault />}
+      {/* Aperta da sola solo se è l'unica card: due aperte allungano troppo la pagina sul telefono. */}
+      {conNotifiche && <CardNotificheCalendario api={api} apertaDiDefault={!conCardSocio} />}
     </div>
   );
 }
@@ -86,6 +106,8 @@ function ImpostazioniClub({ cardSocio }: { cardSocio: React.ReactNode }) {
   const [tagli, setTagli] = useState<TaglioRicarica[]>([]);
   const [nuovoTaglio, setNuovoTaglio] = useState({ importo: '', valore: '' });
   const [istruttori, setIstruttori]       = useState<Istruttore[]>([]);
+  // L'istruttore di cui si sta scegliendo il colore del calendario (spec 023).
+  const [coloreDi, setColoreDi]           = useState<Istruttore | null>(null);
   // Nuova voce di listino, e riga in modifica (solo una per volta).
   const [nuovaAttivita, setNuovaAttivita] = useState({ nome: '', costo_default: '' });
   const [attivitaInModifica, setAttivitaInModifica] = useState<{ id: string; nome: string; costo_default: string } | null>(null);
@@ -131,8 +153,8 @@ function ImpostazioniClub({ cardSocio }: { cardSocio: React.ReactNode }) {
         api.getSoci(), api.getAttivita(true), api.getIstruttori(), api.getImpostazioni(),
         api.getTagliRicarica(),
       ]);
-      setQuotaTesseramento(Number(imp.quota_tesseramento).toFixed(2));
-      setPercentualeRicarica(String(Number(imp.percentuale_ricarica)));
+      setQuotaTesseramento(importoInCampo(imp.quota_tesseramento));
+      setPercentualeRicarica(decimaleInCampo(imp.percentuale_ricarica));
       setIntestazione(imp.ricevuta_intestazione ?? '');
       setPiePagina(imp.ricevuta_pie_pagina ?? '');
       setTestoEmail(imp.ricevuta_email_testo ?? '');
@@ -168,6 +190,7 @@ function ImpostazioniClub({ cardSocio }: { cardSocio: React.ReactNode }) {
   // -------------------------------------------------------------
   const apriCollegamento = (u: UtenteRegistrato) => {
     setError('');
+    controlloCollegamento.azzera();
     setCollegamento({ utente: u, socio_id: '' });
   };
 
@@ -305,8 +328,8 @@ function ImpostazioniClub({ cardSocio }: { cardSocio: React.ReactNode }) {
   const salvaQuota = async () => {
     setError('');
     try {
-      const imp = await api.aggiornaImpostazioni({ quota_tesseramento: Number(quotaTesseramento) });
-      setQuotaTesseramento(Number(imp.quota_tesseramento).toFixed(2));
+      const imp = await api.aggiornaImpostazioni({ quota_tesseramento: leggiImporto(quotaTesseramento) ?? 0 });
+      setQuotaTesseramento(importoInCampo(imp.quota_tesseramento));
       setSuccessMsg('Quota di tesseramento aggiornata');
     } catch (e) { setError(messaggioErrore(e)); }
   };
@@ -317,8 +340,8 @@ function ImpostazioniClub({ cardSocio }: { cardSocio: React.ReactNode }) {
   const salvaPercentuale = async () => {
     setError('');
     try {
-      const imp = await api.aggiornaImpostazioni({ percentuale_ricarica: Number(percentualeRicarica) });
-      setPercentualeRicarica(String(Number(imp.percentuale_ricarica)));
+      const imp = await api.aggiornaImpostazioni({ percentuale_ricarica: leggiDecimale(percentualeRicarica, 2) ?? 0 });
+      setPercentualeRicarica(decimaleInCampo(imp.percentuale_ricarica));
       setSuccessMsg('Percentuale di ricarica aggiornata');
     } catch (e) { setError(messaggioErrore(e)); }
   };
@@ -347,8 +370,8 @@ function ImpostazioniClub({ cardSocio }: { cardSocio: React.ReactNode }) {
     setError('');
     try {
       await api.creaTaglioRicarica({
-        importo: Number(nuovoTaglio.importo),
-        valore: Number(nuovoTaglio.valore),
+        importo: leggiImporto(nuovoTaglio.importo) ?? 0,
+        valore: leggiImporto(nuovoTaglio.valore) ?? 0,
       });
       setNuovoTaglio({ importo: '', valore: '' });
       setTagli(await api.getTagliRicarica());
@@ -367,7 +390,50 @@ function ImpostazioniClub({ cardSocio }: { cardSocio: React.ReactNode }) {
     } catch (e) { setError(messaggioErrore(e)); }
   };
 
-  const taglioCompleto = Number(nuovoTaglio.importo) > 0 && Number(nuovoTaglio.valore) > 0;
+  // -------------------------------------------------------------
+  // Controllo dei campi all'invio (spec 022, R26–R29): i bottoni Salva non
+  // si spengono più per un valore mancante, lo dice il messaggio sotto il campo.
+  // -------------------------------------------------------------
+  const erroreImporto = (testo: string, vuoto: string | null, maggioreDiZero: boolean): string | null => {
+    const letto = leggiImporto(testo);
+    if (letto === null) {
+      if (testo.trim() === '') return vuoto;
+      return 'Scrivi un importo come 12,50, con al più due decimali.';
+    }
+    return maggioreDiZero && letto <= 0 ? "L'importo deve essere maggiore di zero." : null;
+  };
+  const percentualeLetta = leggiDecimale(percentualeRicarica, 2);
+  const controlloPercentuale = useControlloForm({
+    percentuale: percentualeLetta !== null && percentualeLetta <= 100 ? null
+      : percentualeRicarica.trim() === '' ? 'Scrivi la percentuale (0 per nessuna maggiorazione).'
+      : 'Scrivi un numero da 0 a 100, come 10 o 7,5.',
+  });
+  const controlloTaglio = useControlloForm({
+    importo: erroreImporto(nuovoTaglio.importo, "Scrivi l'importo pagato.", true),
+    valore: erroreImporto(nuovoTaglio.valore, 'Scrivi il valore accreditato.', true),
+  });
+  const controlloQuota = useControlloForm({
+    quota: erroreImporto(quotaTesseramento, 'Scrivi la quota (0 se il tesseramento è gratuito).', false),
+  });
+  const controlloNuovaAttivita = useControlloForm({
+    nome: nuovaAttivita.nome.trim() ? null : "Scrivi il nome dell'attività.",
+    costo: erroreImporto(nuovaAttivita.costo_default, null, false),
+  });
+  const controlloModificaAttivita = useControlloForm({
+    nome: !attivitaInModifica || attivitaInModifica.nome.trim() ? null : "Scrivi il nome dell'attività.",
+    costo: attivitaInModifica ? erroreImporto(attivitaInModifica.costo_default, null, false) : null,
+  });
+  const controlloCollegamento = useControlloForm({
+    socio: !collegamento || collegamento.socio_id ? null : 'Scegli la scheda socio da collegare.',
+  });
+
+  /** onSubmit di un form: controlla i campi e, se vanno, esegue l'azione. */
+  const inviaCon = (controllo: { valido: () => boolean }, azione: () => Promise<void> | void) =>
+    (e: FormEvent<HTMLFormElement>) => {
+      e.preventDefault();
+      if (!inviatoDaBottoneDiInvio(e) || !controllo.valido()) return;
+      void azione();
+    };
 
   // Riassunto della card chiusa: dice a colpo d'occhio se la funzionalità è
   // attiva e come, senza doverla aprire.
@@ -384,7 +450,7 @@ function ImpostazioniClub({ cardSocio }: { cardSocio: React.ReactNode }) {
     try {
       await api.createAttivita({
         nome: nuovaAttivita.nome,
-        costo_default: Number(nuovaAttivita.costo_default) || 0,
+        costo_default: leggiImporto(nuovaAttivita.costo_default) ?? 0,
       });
       setNuovaAttivita({ nome: '', costo_default: '' });
       setSuccessMsg('Attività creata');
@@ -398,7 +464,7 @@ function ImpostazioniClub({ cardSocio }: { cardSocio: React.ReactNode }) {
     try {
       await api.updateAttivita(attivitaInModifica.id, {
         nome: attivitaInModifica.nome,
-        costo_default: Number(attivitaInModifica.costo_default) || 0,
+        costo_default: leggiImporto(attivitaInModifica.costo_default) ?? 0,
       });
       setAttivitaInModifica(null);
       setSuccessMsg('Attività aggiornata');
@@ -465,7 +531,7 @@ function ImpostazioniClub({ cardSocio }: { cardSocio: React.ReactNode }) {
 
   return (
     <div style={styles.page}>
-      <h2 style={styles.title}>Impostazioni</h2>
+      <h1 style={styles.title}>Impostazioni</h1>
 
       {cardSocio}
 
@@ -484,7 +550,7 @@ function ImpostazioniClub({ cardSocio }: { cardSocio: React.ReactNode }) {
           title='Password temporanea'
           width={420}
           onClose={() => {}}
-          footer={<button style={styles.btn} onClick={() => setPasswordTemporanea(null)}>Ho preso nota</button>}
+          footer={<button type='button' style={styles.btn} onClick={() => setPasswordTemporanea(null)}>Ho preso nota</button>}
         >
           <p style={styles.passwordNota}>Per <strong>{passwordTemporanea.email}</strong>:</p>
           <code style={styles.passwordValore}>{passwordTemporanea.password}</code>
@@ -514,27 +580,22 @@ function ImpostazioniClub({ cardSocio }: { cardSocio: React.ReactNode }) {
               Percentuale aggiunta al credito di ogni ricarica: pagando € 100 con il 10%, il socio si
               trova € 110 sul voucher. In Ricevute compaiono i € 100 pagati, non il valore accreditato.
             </p>
-            <div style={styles.row}>
-              <div style={{ flex: 1, maxWidth: 240 }}>
-                <label style={styles.label} htmlFor='percentuale-ricarica'>Percentuale (%)</label>
-                <input
-                  id='percentuale-ricarica'
-                  type='number' step='0.1' min='0' max='100'
-                  style={styles.input}
-                  value={percentualeRicarica}
-                  onChange={e => setPercentualeRicarica(e.target.value)}
-                />
+            <form noValidate onSubmit={inviaCon(controlloPercentuale, salvaPercentuale)} aria-label='Percentuale di ricarica' style={styles.row}>
+              <Campo controllo={controlloPercentuale} nome='percentuale' etichetta='Percentuale (%)' obbligatorio style={{ flex: 1, maxWidth: 240 }}>
+                {attributi => (
+                  <input
+                    {...attributi}
+                    type='text' inputMode='decimal' autoComplete='off' placeholder='es. 10'
+                    style={styles.input}
+                    value={percentualeRicarica}
+                    onChange={e => setPercentualeRicarica(e.target.value)}
+                  />
+                )}
+              </Campo>
+              <div style={styles.bottoneAccanto}>
+                <BottoneIcona icona={Check} variante='primario' etichetta='Salva la percentuale' invia />
               </div>
-              <div style={{ alignSelf: 'flex-end' }}>
-                <BottoneIcona
-                  icona={Check}
-                  variante='primario'
-                  etichetta='Salva la percentuale'
-                  onClick={salvaPercentuale}
-                  disabled={percentualeRicarica === '' || Number(percentualeRicarica) < 0 || Number(percentualeRicarica) > 100}
-                />
-              </div>
-            </div>
+            </form>
           </>
         )}
 
@@ -546,6 +607,10 @@ function ImpostazioniClub({ cardSocio }: { cardSocio: React.ReactNode }) {
               mostrati dal più economico, e rimuoverne uno non tocca le ricariche già registrate.
             </p>
 
+            {/* La riga del nuovo taglio sta in una tabella, e un <form> non
+                può avvolgere un <tr>: campi e bottone vi appartengono con
+                l'attributo form. */}
+            <form id='form-nuovo-taglio' noValidate onSubmit={inviaCon(controlloTaglio, aggiungiTaglio)} aria-label='Nuovo taglio' />
             <TableScroll>
               <table style={styles.table}>
                 <thead>
@@ -576,29 +641,39 @@ function ImpostazioniClub({ cardSocio }: { cardSocio: React.ReactNode }) {
                   <tr>
                     <td style={styles.td}>
                       <input
-                        type='number' step='0.01' min='0' placeholder='es. 100'
+                        {...controlloTaglio.attributi('importo', true)}
+                        form='form-nuovo-taglio'
+                        type='text' inputMode='decimal' autoComplete='off' placeholder='es. 100'
                         style={styles.input}
                         aria-label='Importo pagato del nuovo taglio'
                         value={nuovoTaglio.importo}
                         onChange={e => setNuovoTaglio({ ...nuovoTaglio, importo: e.target.value })}
                       />
+                      {controlloTaglio.errori.importo && (
+                        <p id={`${controlloTaglio.id('importo')}-errore`} style={styles.erroreCampo}>{controlloTaglio.errori.importo}</p>
+                      )}
                     </td>
                     <td style={styles.td}>
                       <input
-                        type='number' step='0.01' min='0' placeholder='es. 110'
+                        {...controlloTaglio.attributi('valore', true)}
+                        form='form-nuovo-taglio'
+                        type='text' inputMode='decimal' autoComplete='off' placeholder='es. 110'
                         style={styles.input}
                         aria-label='Valore accreditato del nuovo taglio'
                         value={nuovoTaglio.valore}
                         onChange={e => setNuovoTaglio({ ...nuovoTaglio, valore: e.target.value })}
                       />
+                      {controlloTaglio.errori.valore && (
+                        <p id={`${controlloTaglio.id('valore')}-errore`} style={styles.erroreCampo}>{controlloTaglio.errori.valore}</p>
+                      )}
                     </td>
                     <td style={styles.td}>
                       <BottoneIcona
                         icona={Plus}
                         variante='primario'
                         etichetta='Aggiungi il taglio'
-                        onClick={aggiungiTaglio}
-                        disabled={!taglioCompleto}
+                        invia
+                        form='form-nuovo-taglio'
                         style={styles.btnTaglio}
                       />
                     </td>
@@ -618,27 +693,22 @@ function ImpostazioniClub({ cardSocio }: { cardSocio: React.ReactNode }) {
           Quota proposta a ogni rinnovo dalla pagina Tesseramenti. Resta modificabile sul singolo rinnovo,
           e i rinnovi già registrati non cambiano se cambia questo valore.
         </p>
-        <div style={styles.row}>
-          <div style={{ flex: 1, maxWidth: 240 }}>
-            <label style={styles.label} htmlFor='quota-tesseramento'>Quota di tesseramento (€)</label>
-            <input
-              id='quota-tesseramento'
-              type='number' step='0.01' min='0'
-              style={styles.input}
-              value={quotaTesseramento}
-              onChange={e => setQuotaTesseramento(e.target.value)}
-            />
+        <form noValidate onSubmit={inviaCon(controlloQuota, salvaQuota)} aria-label='Quota di tesseramento' style={styles.row}>
+          <Campo controllo={controlloQuota} nome='quota' etichetta='Quota di tesseramento (€)' obbligatorio style={{ flex: 1, maxWidth: 240 }}>
+            {attributi => (
+              <input
+                {...attributi}
+                type='text' inputMode='decimal' autoComplete='off' placeholder='es. 25,00'
+                style={styles.input}
+                value={quotaTesseramento}
+                onChange={e => setQuotaTesseramento(e.target.value)}
+              />
+            )}
+          </Campo>
+          <div style={styles.bottoneAccanto}>
+            <BottoneIcona icona={Check} variante='primario' etichetta='Salva la quota' invia />
           </div>
-          <div style={{ alignSelf: 'flex-end' }}>
-            <BottoneIcona
-              icona={Check}
-              variante='primario'
-              etichetta='Salva la quota'
-              onClick={salvaQuota}
-              disabled={quotaTesseramento === '' || Number(quotaTesseramento) < 0}
-            />
-          </div>
-        </div>
+        </form>
       </CardCollassabile>
       )}
 
@@ -653,7 +723,12 @@ function ImpostazioniClub({ cardSocio }: { cardSocio: React.ReactNode }) {
           Testi stampati sulle ricevute in PDF e testo dell'email con cui si inviano. Il <strong>logo</strong> non si configura qui: è quello
           del club, lo stesso mostrato in testa a ogni pagina, e arriva dall'installazione.
         </p>
-        <div style={{ ...styles.row, flexDirection: 'column', alignItems: 'stretch' }}>
+        <form
+          noValidate
+          onSubmit={e => { e.preventDefault(); if (inviatoDaBottoneDiInvio(e)) void salvaTestiRicevuta(); }}
+          aria-label='Testi delle ricevute'
+          style={{ ...styles.row, flexDirection: 'column', alignItems: 'stretch' }}
+        >
           <div>
             <label style={styles.label} htmlFor='ricevuta-intestazione'>Intestazione (una riga per riga stampata)</label>
             <textarea
@@ -695,10 +770,10 @@ function ImpostazioniClub({ cardSocio }: { cardSocio: React.ReactNode }) {
               icona={Check}
               variante='primario'
               etichetta='Salva i testi della ricevuta'
-              onClick={salvaTestiRicevuta}
+              invia
             />
           </div>
-        </div>
+        </form>
         <p style={styles.hint}>
           I testi del PDF valgono dalla prossima ricevuta emessa: quelle già prodotte conservano il testo che avevano,
           perché il documento consegnato al socio non deve cambiare col tempo.
@@ -723,35 +798,38 @@ function ImpostazioniClub({ cardSocio }: { cardSocio: React.ReactNode }) {
           nello storico; si può riattivare. <strong>Elimina</strong> la cancella definitivamente, ed è
           possibile solo se non è mai stata usata in un incontro.
         </p>
-        <div style={styles.row}>
-          <div style={{ flex: 2 }}>
-            <label style={styles.label}>Nome</label>
-            <input
-              style={styles.input}
-              value={nuovaAttivita.nome}
-              placeholder='Es. Mantrailing'
-              onChange={e => setNuovaAttivita({ ...nuovaAttivita, nome: e.target.value })}
-            />
+        <form noValidate onSubmit={inviaCon(controlloNuovaAttivita, creaAttivita)} aria-label='Nuova attività' style={styles.row}>
+          <Campo controllo={controlloNuovaAttivita} nome='nome' etichetta='Nome' obbligatorio style={{ flex: 2 }}>
+            {attributi => (
+              <input
+                {...attributi}
+                style={styles.input}
+                autoComplete='off'
+                value={nuovaAttivita.nome}
+                placeholder='Es. Mantrailing'
+                onChange={e => setNuovaAttivita({ ...nuovaAttivita, nome: e.target.value })}
+              />
+            )}
+          </Campo>
+          <Campo controllo={controlloNuovaAttivita} nome='costo' etichetta='Costo proposto (€)' style={{ flex: 1 }}>
+            {attributi => (
+              <input
+                {...attributi}
+                type='text' inputMode='decimal' autoComplete='off' placeholder='es. 15,00'
+                style={styles.input}
+                value={nuovaAttivita.costo_default}
+                onChange={e => setNuovaAttivita({ ...nuovaAttivita, costo_default: e.target.value })}
+              />
+            )}
+          </Campo>
+          <div style={styles.bottoneAccanto}>
+            <BottoneIcona icona={Plus} variante='primario' etichetta="Aggiungi l'attività" invia />
           </div>
-          <div style={{ flex: 1 }}>
-            <label style={styles.label}>Costo proposto (€)</label>
-            <input
-              type='number' step='0.01' min='0'
-              style={styles.input}
-              value={nuovaAttivita.costo_default}
-              onChange={e => setNuovaAttivita({ ...nuovaAttivita, costo_default: e.target.value })}
-            />
-          </div>
-          <div style={{ alignSelf: 'flex-end' }}>
-            <BottoneIcona
-              icona={Plus}
-              variante='primario'
-              etichetta="Aggiungi l'attività"
-              onClick={creaAttivita}
-              disabled={!nuovaAttivita.nome.trim()}
-            />
-          </div>
-        </div>
+        </form>
+
+        {/* La modifica di un'attività sta in una riga della tabella: campi e
+            bottone appartengono a questo form con l'attributo form. */}
+        <form id='form-modifica-attivita' noValidate onSubmit={inviaCon(controlloModificaAttivita, salvaAttivita)} aria-label="Modifica dell'attività" />
 
         <TableScroll>
           <table style={{ ...styles.table, marginTop: 16 }}>
@@ -767,36 +845,53 @@ function ImpostazioniClub({ cardSocio }: { cardSocio: React.ReactNode }) {
                   <tr key={a.id} style={styles.tr}>
                     <td style={styles.td}>
                       {inModifica
-                        ? <input
-                            style={styles.input}
-                            value={attivitaInModifica.nome}
-                            onChange={e => setAttivitaInModifica({ ...attivitaInModifica, nome: e.target.value })}
-                          />
+                        ? <>
+                            <input
+                              {...controlloModificaAttivita.attributi('nome', true)}
+                              form='form-modifica-attivita'
+                              aria-label={`Nome dell'attività ${a.nome}`}
+                              autoComplete='off'
+                              style={styles.input}
+                              value={attivitaInModifica.nome}
+                              onChange={e => setAttivitaInModifica({ ...attivitaInModifica, nome: e.target.value })}
+                            />
+                            {controlloModificaAttivita.errori.nome && (
+                              <p id={`${controlloModificaAttivita.id('nome')}-errore`} style={styles.erroreCampo}>{controlloModificaAttivita.errori.nome}</p>
+                            )}
+                          </>
                         : a.nome}
                     </td>
                     <td style={styles.td}>
                       {inModifica
-                        ? <input
-                            type='number' step='0.01' min='0'
-                            style={styles.input}
-                            value={attivitaInModifica.costo_default}
-                            onChange={e => setAttivitaInModifica({ ...attivitaInModifica, costo_default: e.target.value })}
-                          />
+                        ? <>
+                            <input
+                              {...controlloModificaAttivita.attributi('costo')}
+                              form='form-modifica-attivita'
+                              aria-label={`Costo proposto di ${a.nome}`}
+                              type='text' inputMode='decimal' autoComplete='off'
+                              style={styles.input}
+                              value={attivitaInModifica.costo_default}
+                              onChange={e => setAttivitaInModifica({ ...attivitaInModifica, costo_default: e.target.value })}
+                            />
+                            {controlloModificaAttivita.errori.costo && (
+                              <p id={`${controlloModificaAttivita.id('costo')}-errore`} style={styles.erroreCampo}>{controlloModificaAttivita.errori.costo}</p>
+                            )}
+                          </>
                         : euro(a.costo_default)}
                     </td>
                     <td style={styles.td}>{a.attiva ? '✓ Attiva' : '— Disattivata'}</td>
                     <td style={styles.td}>
                       {inModifica ? (
                         <>
-                          <BottoneIcona icona={Check} etichetta={`Salva ${a.nome}`} onClick={salvaAttivita} />
-                          <BottoneIcona icona={X} etichetta='Annulla la modifica' onClick={() => setAttivitaInModifica(null)} />
+                          <BottoneIcona icona={Check} etichetta={`Salva ${a.nome}`} invia form='form-modifica-attivita' />
+                          <BottoneIcona icona={X} etichetta='Annulla la modifica' onClick={() => { setAttivitaInModifica(null); controlloModificaAttivita.azzera(); }} />
                         </>
                       ) : (
                         <>
                           <BottoneIcona
                             icona={Pencil}
                             etichetta={`Modifica ${a.nome}`}
-                            onClick={() => setAttivitaInModifica({ id: a.id, nome: a.nome, costo_default: String(a.costo_default) })}
+                            onClick={() => { controlloModificaAttivita.azzera(); setAttivitaInModifica({ id: a.id, nome: a.nome, costo_default: importoInCampo(a.costo_default) }); }}
                           />
                           {/* Stesso lucchetto degli account: togliere dall'uso
                               senza cancellare ha lo stesso segno ovunque. */}
@@ -837,9 +932,19 @@ function ImpostazioniClub({ cardSocio }: { cardSocio: React.ReactNode }) {
           Ogni istruttore può registrare incontri solo per le attività qui spuntate. Per rendere
           istruttore un utente, assegnagli il ruolo nella card Utenti - Soci.
         </p>
+        {config.moduli.calendario && (
+          <p style={styles.hint}>
+            Il colore è quello dei suoi incontri nel calendario, uguale per tutti: tocca il pallino per cambiarlo.
+          </p>
+        )}
+        {config.moduli.calendario && istruttori.some(i => i.colore.toLowerCase() === COLORE_SENZA) && (
+          <p style={{ ...styles.hint, color: '#92400e' }}>
+            I 12 colori sono tutti presi: chi è in grigio non ha un colore suo finché un istruttore non lascia il ruolo.
+          </p>
+        )}
         {istruttori.length === 0 ? (
           <p style={styles.empty}>Nessun utente ha il ruolo istruttore.</p>
-        ) : attivitaAttive.length === 0 ? (
+        ) : attivitaAttive.length === 0 && !config.moduli.calendario ? (
           <p style={styles.empty}>Nessuna attività attiva da assegnare.</p>
         ) : (
           <TableScroll>
@@ -847,6 +952,7 @@ function ImpostazioniClub({ cardSocio }: { cardSocio: React.ReactNode }) {
               <thead>
                 <tr>
                   <th style={styles.th}>Istruttore</th>
+                  {config.moduli.calendario && <th style={styles.th}>Colore</th>}
                   {attivitaAttive.map(a => (
                     <th key={a.id} style={styles.th}>{a.nome}</th>
                   ))}
@@ -856,6 +962,18 @@ function ImpostazioniClub({ cardSocio }: { cardSocio: React.ReactNode }) {
                 {istruttori.map(i => (
                   <tr key={i.id} style={styles.tr}>
                     <td style={styles.td}>{nomeIstruttore(i)}</td>
+                    {config.moduli.calendario && (
+                      <td style={styles.td}>
+                        <button
+                          type='button'
+                          style={styles.btnColore}
+                          onClick={() => { setError(''); setColoreDi(i); }}
+                          aria-label={`Cambia il colore di ${nomeIstruttore(i)}`}
+                        >
+                          <span aria-hidden='true' style={{ ...styles.pallinoColore, background: i.colore }} />
+                        </button>
+                      </td>
+                    )}
                     {attivitaAttive.map(a => (
                       <td key={a.id} style={styles.td}>
                         <input
@@ -871,6 +989,22 @@ function ImpostazioniClub({ cardSocio }: { cardSocio: React.ReactNode }) {
               </tbody>
             </table>
           </TableScroll>
+        )}
+        {istruttori.length > 0 && attivitaAttive.length === 0 && config.moduli.calendario && (
+          <p style={styles.empty}>Nessuna attività attiva da assegnare.</p>
+        )}
+        {coloreDi && (
+          <SceltaColore
+            api={api}
+            istruttore={coloreDi}
+            istruttori={istruttori}
+            onChiudi={() => setColoreDi(null)}
+            onScelto={nome => {
+              setSuccessMsg(`${nomeIstruttore(coloreDi)} ora ha il colore ${nome.toLowerCase()}`);
+              setColoreDi(null);
+              load();
+            }}
+          />
         )}
       </CardCollassabile>
 
@@ -1025,8 +1159,9 @@ function ImpostazioniClub({ cardSocio }: { cardSocio: React.ReactNode }) {
           title={`Collega ${collegamento.utente.email}`}
           onClose={() => { if (!saving) setCollegamento(null); }}
           conChiudi
+          onSubmit={inviaCon(controlloCollegamento, () => { if (!saving) return confermaCollegamento(); })}
           footer={
-            <button style={styles.btn} onClick={confermaCollegamento} disabled={saving || !collegamento.socio_id}>
+            <button type='submit' style={{ ...styles.btn, ...(saving ? styles.btnDisabilitato : {}) }} disabled={saving}>
               {saving ? 'Collegamento...' : 'Collega'}
             </button>
           }
@@ -1036,12 +1171,16 @@ function ImpostazioniClub({ cardSocio }: { cardSocio: React.ReactNode }) {
             {' '}<strong>L'email dell'account verrà copiata sul socio e da quel momento non sarà più
             modificabile.</strong>
           </p>
-          <label style={styles.label}>Socio</label>
-          <SocioSelect
-            soci={sociSenzaAccount}
-            value={collegamento.socio_id}
-            onChange={id => setCollegamento({ ...collegamento, socio_id: id })}
-          />
+          <Campo controllo={controlloCollegamento} nome='socio' etichetta='Socio' obbligatorio>
+            {attributi => (
+              <SocioSelect
+                {...attributi}
+                soci={sociSenzaAccount}
+                value={collegamento.socio_id}
+                onChange={id => setCollegamento({ ...collegamento, socio_id: id })}
+              />
+            )}
+          </Campo>
         </Modal>
       )}
     </div>
@@ -1060,6 +1199,9 @@ const styles: Record<string, React.CSSProperties> = {
   hint: { color: '#666', fontSize: 13, margin: '0 0 16px', lineHeight: 1.5 },
   nota: { display: 'block', fontSize: 12, color: '#6b7280', marginTop: 4 },
   row: { display: 'flex', gap: 16, alignItems: 'flex-start', flexWrap: 'wrap' },
+  // Il bottone accanto a un campo: allineato al campo, sotto l'etichetta
+  // (alta 20 px circa), anche quando sotto il campo compare un messaggio.
+  bottoneAccanto: { paddingTop: 20 },
   btn: { background: theme.primary, color: theme.primaryText, border: 'none', borderRadius: 8, padding: '8px 20px', minHeight: 40, cursor: 'pointer', fontWeight: 600, whiteSpace: 'nowrap' },
   // Quadrato: + e X occupano lo stesso spazio, così la riga non si sposta
   // quando il bottone cambia di significato una volta salvato il taglio.
@@ -1067,6 +1209,12 @@ const styles: Record<string, React.CSSProperties> = {
     width: 36, minWidth: 36, height: 36, padding: 0, marginRight: 0,
   },
   table: { width: '100%', borderCollapse: 'collapse' },
+  // Bottone del colore: 40×40 per il tocco, col pallino del colore al centro.
+  btnColore: {
+    width: 40, height: 40, padding: 0, border: '1px solid #d1d5db', borderRadius: 8, background: '#fff',
+    cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+  },
+  pallinoColore: { width: 20, height: 20, borderRadius: '50%' },
   trDaCollegare: { background: '#fffbeb' },
   nonCollegato: { color: '#92400e', fontWeight: 600 },
   empty: { textAlign: 'center', color: '#999', marginTop: 16 },

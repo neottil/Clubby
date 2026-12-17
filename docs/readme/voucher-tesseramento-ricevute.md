@@ -260,8 +260,8 @@ gli stessi per tutti gli ambienti.
 
 ## Moduli opzionali
 
-Tesseramento e Ricevute sono **moduli opzionali**, attivati per singolo ambiente dalle Variables
-`ENABLE_MODULE_TESSERAMENTO` e `ENABLE_MODULE_RICEVUTE` (vedi
+Tesseramento, Ricevute e Calendario sono **moduli opzionali**, attivati per singolo ambiente dalle Variables
+`ENABLE_MODULE_TESSERAMENTO`, `ENABLE_MODULE_RICEVUTE` e `ENABLE_MODULE_CALENDARIO` (vedi
 [Variables](variabili-e-secret.md#variables)). Valgono solo con il valore esatto `true`: una variabile mancante o scritta
 diversamente lascia il modulo spento.
 
@@ -270,8 +270,10 @@ qualunque percorso inesistente — il controllo sta nel backend, il frontend evi
 sezioni che non funzionerebbero. Senza Tesseramento sparisce anche la configurazione della quota dalla
 pagina Impostazioni.
 
-I due moduli sono indipendenti: Ricevute senza Tesseramento funziona (mancheranno le voci di quel
+I moduli sono indipendenti: Ricevute senza Tesseramento funziona (mancheranno le voci di quel
 tipo), e Tesseramento senza Ricevute registra rinnovi e quote che però nessuna pagina riepiloga.
+Il [Calendario](calendario.md) non tocca gli altri due; con Ricevute condivide l'iscrizione dei
+dispositivi alle notifiche (`/api/push/*`), che esiste se è acceso l'uno **o** l'altro.
 Il database è sempre completo — niente migrazioni per accendere o spegnere un modulo, e lo storico si
 ritrova intatto alla riaccensione.
 

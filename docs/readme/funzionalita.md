@@ -21,6 +21,12 @@
   ricevute*, se riceverle per email o come notifica sul telefono, con una prova guidata per iPhone e
   Android; l'admin continua a usare "Crea e invia" senza vedere il canale, e se una notifica non
   arriva sceglie se riprovare o mandarla per email *(modulo opzionale)*
+- Calendario degli incontri (spec 023): l'istruttore programma i propri slot (giorno, orario o tutto
+  il giorno, attività, soci) su una vista Giorno, Settimana e Mese; il socio vede solo i suoi, senza
+  gli altri partecipanti; l'admin vede tutti, con un colore unico per istruttore scelto in
+  Impostazioni. Niente sovrapposizioni per istruttore né per socio; si modifica fino al giorno prima.
+  Notifiche push quando uno slot cambia, e alle 9:00 il riepilogo del giorno per l'istruttore e il
+  promemoria per il socio, a scelta nella card *Notifiche* *(modulo opzionale)*
 - Resoconto: un istruttore vede gli incontri che ha tenuto, con numero e costo complessivo del periodo filtrato
 - Resoconti per l'admin: gli incontri tenuti da un istruttore, filtrabili per periodo e attività, con la
   rendicontazione di quelli già riconosciuti

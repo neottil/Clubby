@@ -1,0 +1,20 @@
+meta {
+  name: Leggi preferenze del calendario
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{base_url}}/api/preferenze/calendario
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token_viewer}}
+}
+
+docs {
+  { riepilogo, giorni_promemoria, istruttore, scheda, dispositivi }: istruttore e
+  scheda dicono quali scelte ha chi chiama.
+}

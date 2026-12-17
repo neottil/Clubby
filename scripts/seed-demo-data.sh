@@ -44,3 +44,5 @@ SEED_DIR="$SCRIPT_DIR/seed"
 # La casella delle ricevute su Mailpit (spec 017): serve la chiave di
 # backend/.env e node, già cercato da 07.
 . "$SEED_DIR/10-casella-email.sh"
+# Gli slot del calendario (spec 023): servono account, schede e listino.
+. "$SEED_DIR/11-calendario.sh"

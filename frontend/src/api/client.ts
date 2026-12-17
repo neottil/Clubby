@@ -6,10 +6,16 @@ import { config } from '../config';
 
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  /**
+   * Il campo `dettagli` di un 409, quando il messaggio da solo non basta alla
+   * pagina (per esempio i soci già impegnati in un altro slot, spec 023).
+   */
+  dettagli?: unknown;
+  constructor(status: number, message: string, dettagli?: unknown) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
+    this.dettagli = dettagli;
   }
 }
 
@@ -68,9 +74,11 @@ async function request<T>(
 
   if (!res.ok) {
     let message = `HTTP ${res.status}`;
+    let dettagli: unknown;
     try {
       const data = await res.json();
       message = data.error ?? data.message ?? message;
+      dettagli = data.dettagli;
     } catch {
       // Corpo assente o non JSON (es. una pagina di errore del proxy): resta
       // il messaggio "HTTP <status>" già preparato, che è comunque più utile
@@ -79,7 +87,7 @@ async function request<T>(
     if (res.status === 401) {
       onUnauthorized?.();
     }
-    throw new ApiError(res.status, message);
+    throw new ApiError(res.status, message, dettagli);
   }
 
   if (res.status === 204) return undefined as T;
@@ -720,6 +728,8 @@ export interface Istruttore {
   email: string;
   nome: string | null;
   cognome: string | null;
+  /** Il suo colore nel calendario (spec 023): dalla tavolozza, unico nel club. */
+  colore: string;
   attivita_ids?: string[];
 }
 
@@ -730,6 +740,67 @@ export interface Istruttore {
  */
 export function nomeIstruttore(i: Istruttore): string {
   return i.cognome || i.nome ? `${i.cognome ?? ''} ${i.nome ?? ''}`.trim() : i.email;
+}
+
+// ---------------------------------------------------------------
+// Calendario degli incontri (spec 023)
+// ---------------------------------------------------------------
+
+export interface PersonaSlot {
+  id: string;
+  nome: string;
+  cognome: string;
+}
+
+/** Uno slot come lo vede chi chiama: i soci solo per il titolare e l'admin. */
+export interface SlotCalendario {
+  id: string;
+  /** "AAAA-MM-GG". */
+  data: string;
+  tutto_il_giorno: boolean;
+  /** "HH:MM", null per uno slot di tutto il giorno. */
+  ora_inizio: string | null;
+  ora_fine: string | null;
+  attivita: { id: string; nome: string };
+  istruttore: { id: string; nome: string | null; cognome: string | null; email: string | null; colore: string };
+  /** Chi chiama ne è il titolare. */
+  proprio: boolean;
+  /** Il backend applica la regola del giorno prima: il frontend la legge da qui. */
+  modificabile: boolean;
+  eliminabile: boolean;
+  soci?: PersonaSlot[];
+}
+
+export interface SlotInput {
+  data: string;
+  tutto_il_giorno: boolean;
+  ora_inizio: string | null;
+  ora_fine: string | null;
+  attivita_id: string;
+  soci: string[];
+}
+
+/** Il corpo di un 409 per soci già impegnati (R10): solo orari, niente di più. */
+export interface SocioInConflitto extends PersonaSlot {
+  tutto_il_giorno: boolean;
+  ora_inizio: string | null;
+  ora_fine: string | null;
+}
+
+export interface PreferenzeCalendario {
+  riepilogo: boolean;
+  /** 1–7, null per nessun promemoria. */
+  giorni_promemoria: number | null;
+  istruttore: boolean;
+  scheda: boolean;
+  dispositivi: DispositivoPush[];
+}
+
+export interface ColoreTavolozza {
+  colore: string;
+  nome: string;
+  /** L'istruttore che ce l'ha, o null se è libero. */
+  istruttore_id: string | null;
 }
 
 // ---------------------------------------------------------------
@@ -768,6 +839,11 @@ export function createApiClient(token: string | null) {
 
     // Istruttori e loro abilitazioni
     getIstruttori:  ()                    => request<Istruttore[]>('/api/istruttori', {}, token),
+    // Colori nel calendario (spec 023, solo admin): la tavolozza con chi ha
+    // ciascun colore, e la scelta di uno.
+    getTavolozza:   ()                    => request<ColoreTavolozza[]>('/api/istruttori/colori', {}, token),
+    impostaColore:  (istruttoreId: string, colore: string) =>
+      request<{ istruttore_id: string; colore: string }>(`/api/istruttori/${istruttoreId}/colore`, { method: 'PUT', body: JSON.stringify({ colore }) }, token),
     setAbilitazioni:(istruttoreId: string, attivitaIds: string[]) =>
       request<{ attivita_ids: string[] }>(`/api/istruttori/${istruttoreId}/attivita`, { method: 'PUT', body: JSON.stringify({ attivita_ids: attivitaIds }) }, token),
 
@@ -944,6 +1020,20 @@ export function createApiClient(token: string | null) {
     getPreferenze: () => request<Preferenze>('/api/preferenze', {}, token),
     aggiornaPreferenze: (body: { invio_ricevute: CanaleInvio }) =>
       request<Preferenze>('/api/preferenze', { method: 'PATCH', body: JSON.stringify(body) }, token),
+
+    // Calendario (spec 023): gli slot di un intervallo (al più 62 giorni),
+    // la scrittura per il titolare e le preferenze delle notifiche programmate.
+    getCalendario: (da: string, a: string, istruttoreId?: string) =>
+      request<SlotCalendario[]>(`/api/calendario${queryString({ da, a, istruttore_id: istruttoreId })}`, {}, token),
+    creaSlot: (body: SlotInput) =>
+      request<SlotCalendario>('/api/calendario', { method: 'POST', body: JSON.stringify(body) }, token),
+    modificaSlot: (id: string, body: Partial<SlotInput>) =>
+      request<SlotCalendario>(`/api/calendario/${id}`, { method: 'PATCH', body: JSON.stringify(body) }, token),
+    eliminaSlot: (id: string) =>
+      request<void>(`/api/calendario/${id}`, { method: 'DELETE' }, token),
+    getPreferenzeCalendario: () => request<PreferenzeCalendario>('/api/preferenze/calendario', {}, token),
+    aggiornaPreferenzeCalendario: (body: { riepilogo?: boolean; giorni_promemoria?: number | null }) =>
+      request<PreferenzeCalendario>('/api/preferenze/calendario', { method: 'PATCH', body: JSON.stringify(body) }, token),
 
     // Versione del backend in esecuzione (pagina Info)
     // Pubblica: funziona anche senza token (pagina Info prima dell'accesso).

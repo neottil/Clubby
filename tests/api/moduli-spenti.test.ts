@@ -14,7 +14,7 @@ import assert from 'node:assert/strict';
 import { api } from './helpers.ts';
 import { usaAmbiente } from './ambiente.ts';
 import { creaAdmin, creaSocio } from './fabbrica.ts';
-import { rotteRicevute, rotteTesseramento, tutte404 } from './moduli.ts';
+import { rotteCalendario, rotteRicevute, rotteTesseramento, tutte404 } from './moduli.ts';
 
 usaAmbiente({ ENABLE_MODULE_TESSERAMENTO: 'false', ENABLE_MODULE_RICEVUTE: 'false' });
 
@@ -41,6 +41,13 @@ describe('Moduli spenti', () => {
     const admin = await creaAdmin();
     const socio = await creaSocio(admin, 'socio1');
     await tutte404(admin, rotteTesseramento(socio.id));
+  });
+
+  it('a modulo spento tutte le rotte del calendario rispondono 404', async () => {
+    // Spec 023, R2. Il calendario è spento di default in ogni file.
+    const admin = await creaAdmin();
+    const socio = await creaSocio(admin, 'socio1');
+    await tutte404(admin, rotteCalendario(socio.id));
   });
 
   it('il resto dell\'API risponde normalmente', async () => {

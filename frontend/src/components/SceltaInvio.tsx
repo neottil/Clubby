@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react';
 import BottoneConMenu from './BottoneConMenu';
 import type { SceltaInvio } from '../hooks/useSceltaInvio';
 import { ui } from '../styles/ui';
+import Campo from './Campo';
 
 /*
  * I due pezzi di "Crea e invia" / "Crea" nel passo di conferma (spec 017, S3):
@@ -19,36 +20,40 @@ type Scelta = SceltaInvio;
 export function CampoInvia({ scelta }: { scelta: Scelta }) {
   if (!scelta.serveIndirizzo) return null;
   return (
-    <label style={styles.campo}>
-      Invia a
-      <input
-        type='email'
-        style={ui.input}
-        value={scelta.destinatario}
-        onChange={e => scelta.setDestinatario(e.target.value)}
-        placeholder='indirizzo@esempio.it'
-        autoComplete='off'
-        maxLength={254}
-      />
-      <span style={styles.nota}>
-        Puoi cambiarlo per questo invio: la scheda del socio resta com'è.
-      </span>
-    </label>
+    <Campo
+      controllo={scelta.controllo} nome='destinatario' etichetta='Invia a' obbligatorio style={styles.campo}
+      sotto={<p style={styles.nota}>Puoi cambiarlo per questo invio: la scheda del socio resta com'è.</p>}
+    >
+      {attributi => (
+        <input
+          {...attributi}
+          type='email'
+          style={ui.input}
+          value={scelta.destinatario}
+          onChange={e => scelta.setDestinatario(e.target.value)}
+          placeholder='indirizzo@esempio.it'
+          autoComplete='off'
+          maxLength={254}
+        />
+      )}
+    </Campo>
   );
 }
 
-/** Il bottone di conferma, con il menu Crea e invia / Crea. */
-export function BottoneEmetti({ scelta, onConferma, inCorso }: {
+/**
+ * Il bottone di conferma, con il menu Crea e invia / Crea. È il bottone di
+ * invio del form della modale (spec 022, R23): l'azione la fa il suo onSubmit,
+ * dopo aver controllato l'indirizzo con scelta.controllo.
+ */
+export function BottoneEmetti({ scelta, inCorso }: {
   scelta: Scelta;
-  onConferma: () => void;
   inCorso: boolean;
 }) {
   if (!scelta.possibile) {
     return (
       <button
-        type='button'
+        type='submit'
         style={{ ...ui.btn, ...(inCorso ? ui.btnDisabilitato : {}) }}
-        onClick={onConferma}
         disabled={inCorso}
       >
         {inCorso ? 'Emissione...' : 'Crea'}
@@ -63,9 +68,7 @@ export function BottoneEmetti({ scelta, onConferma, inCorso }: {
       ]}
       valore={scelta.modo}
       onCambia={scelta.setModo}
-      onClick={onConferma}
-      disabled={!!scelta.motivoBlocco}
-      title={scelta.motivoBlocco || undefined}
+      invia
       inCorso={inCorso}
       testoInCorso={scelta.invia ? 'Emissione e invio...' : 'Emissione...'}
     />
@@ -73,6 +76,6 @@ export function BottoneEmetti({ scelta, onConferma, inCorso }: {
 }
 
 const styles: Record<string, CSSProperties> = {
-  campo: { display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, color: '#555', marginTop: 12 },
-  nota: { fontSize: 12, color: '#6b7280' },
+  campo: { marginTop: 12 },
+  nota: { fontSize: 12, color: '#6b7280', margin: '6px 0 0' },
 };

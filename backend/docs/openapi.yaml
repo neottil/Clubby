@@ -77,7 +77,16 @@ tags:
       Notifiche push dell'app installata e preferenze del socio sulle ricevute (spec 019).
       Ogni ruolo, sempre sul **proprio** account.
 
-      **Modulo opzionale.** Presenti solo dove la variabile `ENABLE_MODULE_RICEVUTE`
+      **Modulo opzionale.** `/api/preferenze` esiste dove `ENABLE_MODULE_RICEVUTE` vale
+      `true`; le rotte `/api/push/*` dove vale `true` `ENABLE_MODULE_RICEVUTE` **o**
+      `ENABLE_MODULE_CALENDARIO` (spec 023), perché i dispositivi servono a entrambi.
+      Altrove rispondono `404`.
+  - name: Calendario
+    description: |
+      Gli slot programmati dagli istruttori e le preferenze delle notifiche del
+      calendario (spec 023). Gli orari sono "da muro" (data + ora, senza fuso).
+
+      **Modulo opzionale.** Presenti solo dove la variabile `ENABLE_MODULE_CALENDARIO`
       dell'ambiente vale `true`; altrove rispondono `404`.
   - name: Anni
     description: Anni con dati e loro chiusura (spec 015)
@@ -440,7 +449,9 @@ paths:
       summary: Istruttori attivi
       description: |
         Account istruttore attivi, con il nominativo della scheda socio collegata
-        (`null` se non collegata). Per gli admin ogni riga include anche `attivita_ids`.
+        (`null` se non collegata) e il colore nel calendario (spec 023): chi non ne ha
+        ancora uno riceve qui il primo libero della tavolozza. Per gli admin ogni riga
+        include anche `attivita_ids`.
       responses:
         '200':
           description: Istruttori, in ordine di email
@@ -454,6 +465,91 @@ paths:
           $ref: '#/components/responses/NonAutenticato'
         '503':
           $ref: '#/components/responses/AuthorizerIrraggiungibile'
+
+  /api/istruttori/colori:
+    get:
+      tags: [Istruttori]
+      summary: Tavolozza dei colori del calendario
+      description: |
+        Solo admin. I 12 colori nell'ordine della tavolozza, con l'istruttore che ha
+        ciascuno (`null` se libero). Spec 023.
+      responses:
+        '200':
+          description: La tavolozza
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ColoreTavolozza'
+        '401':
+          $ref: '#/components/responses/NonAutenticato'
+        '403':
+          $ref: '#/components/responses/AccessoNegato'
+        '503':
+          $ref: '#/components/responses/AuthorizerIrraggiungibile'
+
+  /api/istruttori/{id}/colore:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: Id dell'account istruttore
+        schema:
+          type: string
+          format: uuid
+    put:
+      tags: [Istruttori]
+      summary: Cambia il colore di un istruttore nel calendario
+      description: |
+        Solo admin. Il colore è uno della tavolozza ed è unico nel club: uno preso da
+        un altro istruttore si libera solo cambiando il suo. Spec 023, R36-bis.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [colore]
+              properties:
+                colore:
+                  type: string
+                  example: '#192DFD'
+      responses:
+        '200':
+          description: Colore salvato
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [istruttore_id, colore]
+                properties:
+                  istruttore_id:
+                    type: string
+                  colore:
+                    type: string
+        '400':
+          description: Colore fuori tavolozza
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errore'
+        '401':
+          $ref: '#/components/responses/NonAutenticato'
+        '403':
+          $ref: '#/components/responses/AccessoNegato'
+        '404':
+          description: L'account non è un istruttore
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errore'
+        '409':
+          description: Il colore è già di un altro istruttore
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errore'
 
   /api/istruttori/{id}/attivita:
     parameters:
@@ -1876,6 +1972,200 @@ paths:
                 $ref: '#/components/schemas/Errore'
 
   # ---------------------------------------------------------------------------
+  /api/calendario:
+    get:
+      tags: [Calendario]
+      summary: Slot fra due date
+      description: |
+        Filtrati per ruolo: il socio vede solo gli slot a cui partecipa, senza `soci`;
+        l'istruttore solo i propri; l'admin tutti, eventualmente di un solo istruttore.
+        `modificabile` ed `eliminabile` dicono a chi chiama cosa può fare oggi.
+      parameters:
+        - name: da
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: a
+          in: query
+          required: true
+          description: Inclusa; al più 62 giorni dopo `da`
+          schema:
+            type: string
+            format: date
+        - name: istruttore_id
+          in: query
+          description: Solo per l'admin
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Gli slot, per data e ora
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SlotCalendario'
+        '400':
+          $ref: '#/components/responses/RichiestaNonValida'
+        '401':
+          $ref: '#/components/responses/NonAutenticato'
+    post:
+      tags: [Calendario]
+      summary: Crea uno slot
+      description: |
+        Solo un istruttore, per sé, nelle attività a cui è abilitato, da oggi in poi.
+        Avvisa subito con una push i soci dello slot.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SlotInput'
+      responses:
+        '201':
+          description: Lo slot creato
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SlotCalendario'
+        '400':
+          $ref: '#/components/responses/RichiestaNonValida'
+        '401':
+          $ref: '#/components/responses/NonAutenticato'
+        '403':
+          $ref: '#/components/responses/AccessoNegato'
+        '409':
+          $ref: '#/components/responses/SovrapposizioneSlot'
+
+  /api/calendario/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    patch:
+      tags: [Calendario]
+      summary: Modifica uno slot
+      description: |
+        Solo il titolare, fino al giorno prima dello slot; il nuovo giorno va da domani
+        in poi. Campi facoltativi, come in `SlotInput`. Avvisa i soci rimasti di uno
+        spostamento o di un cambio d'attività, quelli nuovi come per la creazione e
+        quelli tolti con "Non sei più in questo incontro".
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SlotInputParziale'
+      responses:
+        '200':
+          description: Lo slot modificato
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SlotCalendario'
+        '400':
+          $ref: '#/components/responses/RichiestaNonValida'
+        '401':
+          $ref: '#/components/responses/NonAutenticato'
+        '403':
+          description: Un admin su uno slot di un altro istruttore
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errore'
+        '404':
+          description: Slot inesistente, o di un altro istruttore (per un istruttore)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errore'
+        '409':
+          description: |
+            Slot di oggi ("puoi solo eliminarlo") o passato, oppure sovrapposizione
+            (corpo come in `SovrapposizioneSlot`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroreSovrapposizione'
+    delete:
+      tags: [Calendario]
+      summary: Elimina uno slot
+      description: Solo il titolare, da oggi in poi. Avvisa i soci con "Incontro annullato".
+      responses:
+        '204':
+          description: Eliminato
+        '401':
+          $ref: '#/components/responses/NonAutenticato'
+        '403':
+          description: Un admin su uno slot di un altro istruttore
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errore'
+        '404':
+          $ref: '#/components/responses/NonTrovato'
+        '409':
+          description: Lo slot è passato
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errore'
+
+  /api/preferenze/calendario:
+    get:
+      tags: [Calendario]
+      summary: Notifiche programmate del calendario
+      description: |
+        Sull'account di chi chiama: riepilogo del giorno (istruttore), giorni di anticipo
+        del promemoria (chi ha una scheda), e i dispositivi con le notifiche attive.
+      responses:
+        '200':
+          description: Le preferenze
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PreferenzeCalendario'
+        '401':
+          $ref: '#/components/responses/NonAutenticato'
+    patch:
+      tags: [Calendario]
+      summary: Cambia le notifiche programmate del calendario
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                riepilogo:
+                  type: boolean
+                  description: Solo per un istruttore (altrimenti 403)
+                giorni_promemoria:
+                  type: [integer, 'null']
+                  minimum: 1
+                  maximum: 7
+                  description: Solo con una scheda socio collegata (altrimenti 409); null = nessuno
+      responses:
+        '200':
+          description: Le preferenze aggiornate
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PreferenzeCalendario'
+        '400':
+          $ref: '#/components/responses/RichiestaNonValida'
+        '401':
+          $ref: '#/components/responses/NonAutenticato'
+        '403':
+          $ref: '#/components/responses/AccessoNegato'
+        '409':
+          description: Nessuna scheda socio collegata a questo account
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errore'
+
   /api/anni:
     get:
       tags: [Anni]
@@ -2318,6 +2608,15 @@ components:
             $ref: '#/components/schemas/Errore'
           example:
             error: 'Il 2025 è chiuso: i suoi dati non si modificano più'
+    SovrapposizioneSlot:
+      description: |
+        Lo slot si sovrappone a un altro dell'istruttore (`conflitto: istruttore`) o un
+        socio è già in uno slot sovrapposto (`conflitto: soci`, con chi e quando).
+        Non si salva niente.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErroreSovrapposizione'
     AuthorizerIrraggiungibile:
       description: Il servizio di autenticazione non risponde
       content:
@@ -2512,6 +2811,9 @@ components:
           type: [string, 'null']
         cognome:
           type: [string, 'null']
+        colore:
+          type: string
+          description: Colore nel calendario (spec 023); `#6b7280` oltre i 12 della tavolozza
         attivita_ids:
           type: array
           description: Solo per gli admin
@@ -3095,6 +3397,191 @@ components:
           type: boolean
         email:
           type: [string, 'null']
+
+    ColoreTavolozza:
+      type: object
+      required: [colore, nome, istruttore_id]
+      properties:
+        colore:
+          type: string
+          example: '#192DFD'
+        nome:
+          type: string
+          example: Blu
+        istruttore_id:
+          type: [string, 'null']
+
+    PersonaSlot:
+      type: object
+      required: [id, nome, cognome]
+      properties:
+        id:
+          type: string
+          format: uuid
+        nome:
+          type: string
+        cognome:
+          type: string
+
+    SlotCalendario:
+      type: object
+      required: [id, data, tutto_il_giorno, ora_inizio, ora_fine, attivita, istruttore, proprio, modificabile, eliminabile]
+      properties:
+        id:
+          type: string
+          format: uuid
+        data:
+          type: string
+          format: date
+        tutto_il_giorno:
+          type: boolean
+        ora_inizio:
+          type: [string, 'null']
+          description: "HH:MM; null per uno slot di tutto il giorno"
+        ora_fine:
+          type: [string, 'null']
+        attivita:
+          type: object
+          required: [id, nome]
+          properties:
+            id:
+              type: string
+              format: uuid
+            nome:
+              type: string
+        istruttore:
+          type: object
+          required: [id, nome, cognome, email, colore]
+          properties:
+            id:
+              type: string
+            nome:
+              type: [string, 'null']
+            cognome:
+              type: [string, 'null']
+            email:
+              type: [string, 'null']
+            colore:
+              type: string
+        proprio:
+          type: boolean
+          description: Chi chiama ne è il titolare
+        modificabile:
+          type: boolean
+          description: Proprio e da domani in poi
+        eliminabile:
+          type: boolean
+          description: Proprio e da oggi in poi
+        soci:
+          type: array
+          description: Solo per il titolare e per l'admin
+          items:
+            $ref: '#/components/schemas/PersonaSlot'
+
+    SlotInput:
+      type: object
+      required: [data, tutto_il_giorno, attivita_id, soci]
+      properties:
+        data:
+          type: string
+          format: date
+        tutto_il_giorno:
+          type: boolean
+        ora_inizio:
+          type: [string, 'null']
+          description: "HH:MM a quarti d'ora; null con tutto_il_giorno"
+        ora_fine:
+          type: [string, 'null']
+        attivita_id:
+          type: string
+          format: uuid
+        soci:
+          type: array
+          minItems: 1
+          items:
+            type: string
+            format: uuid
+
+    SlotInputParziale:
+      type: object
+      description: Come SlotInput, con ogni campo facoltativo
+      properties:
+        data:
+          type: string
+          format: date
+        tutto_il_giorno:
+          type: boolean
+        ora_inizio:
+          type: [string, 'null']
+        ora_fine:
+          type: [string, 'null']
+        attivita_id:
+          type: string
+          format: uuid
+        soci:
+          type: array
+          minItems: 1
+          items:
+            type: string
+            format: uuid
+
+    ErroreSovrapposizione:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+          example: mario rossi ha già un incontro dalle 9:30 alle 10:30
+        dettagli:
+          type: object
+          properties:
+            conflitto:
+              type: string
+              enum: [istruttore, soci]
+            slot:
+              type: object
+              description: Con `conflitto` istruttore, giorno e orario dello slot sovrapposto
+              properties:
+                data:
+                  type: string
+                  format: date
+                tutto_il_giorno:
+                  type: boolean
+                ora_inizio:
+                  type: [string, 'null']
+                ora_fine:
+                  type: [string, 'null']
+            soci:
+              type: array
+              description: Con `conflitto` soci, chi è già impegnato e quando
+              items:
+                allOf:
+                  - $ref: '#/components/schemas/PersonaSlot'
+                  - type: object
+                    properties:
+                      tutto_il_giorno:
+                        type: boolean
+                      ora_inizio:
+                        type: [string, 'null']
+                      ora_fine:
+                        type: [string, 'null']
+
+    PreferenzeCalendario:
+      type: object
+      required: [riepilogo, giorni_promemoria, istruttore, scheda, dispositivi]
+      properties:
+        riepilogo:
+          type: boolean
+        giorni_promemoria:
+          type: [integer, 'null']
+        istruttore:
+          type: boolean
+          description: Chi chiama è istruttore (può scegliere il riepilogo)
+        scheda:
+          type: boolean
+          description: Chi chiama ha una scheda socio (può scegliere il promemoria)
+        dispositivi:
+          $ref: '#/components/schemas/Preferenze/properties/dispositivi'
 
     Preferenze:
       type: object

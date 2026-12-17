@@ -148,6 +148,13 @@ specifica, poi si implementa.
      vede un ruolo, o il nome di una pagina, di una card o di un pulsante, aggiorna
      `frontend/src/manuale/sezioni.tsx` nello stesso passaggio. Un'istruzione che
      nomina un pulsante che non c'è più manda fuori strada proprio chi la segue
+   - **Ogni spec controlla il manuale**, anche quando sembra non toccarlo: a
+     fine implementazione si rilegge `sezioni.tsx` dal punto di vista di
+     ciascun ruolo (socio, istruttore, admin) e, requisito per requisito, si
+     decide se va aggiornato. L'esito si scrive nella sezione *Manuale d'uso*
+     della spec: le sezioni aggiornate, o "nessuna modifica" col motivo. Il
+     controllo si salta facilmente proprio quando serve: la 022 chiedeva il
+     manuale (R32) ed è arrivata in main senza
 
    - Non serve un aggiornamento per ciò che un lettore del README non nota mai
      (refactoring interno, formattazione, commenti). Serve per tutto ciò che
@@ -180,6 +187,8 @@ AGENTE:
   3. Se esiste Draft → chiedere approvazione
   4. Se esiste Approvata → implementare
   5. Allineare la documentazione resa falsa dalla modifica (README e docs/)
+     e controllare il manuale d'uso per ogni ruolo (vedi regola 6), con
+     l'esito nella sezione "Manuale d'uso" della spec
   6. Bump delle versioni dei moduli toccati
   7. Aggiornare la riga della spec in specs/README.md
   8. Dopo implementazione → marcare come "In test (utente)" e FERMARSI
@@ -256,7 +265,9 @@ Backend (`/api`, tutte autenticate con `Authorization: Bearer <jwt>`, tranne `/a
 | `/api/soci/:id` | GET/PATCH/DELETE | Scheda socio |
 | `/api/attivita` | GET/POST | Listino delle attività |
 | `/api/attivita/:id` | PATCH/DELETE | Voce di listino |
-| `/api/istruttori` | GET | Elenco istruttori |
+| `/api/istruttori` | GET | Elenco istruttori, con il colore nel calendario (assegnato al primo libero alla prima lettura) |
+| `/api/istruttori/colori` | GET | La tavolozza dei 12 colori con chi ha ciascuno (admin) |
+| `/api/istruttori/:id/colore` | PUT | Colore di un istruttore `{ colore }`: 400 fuori tavolozza, 409 se è di un altro istruttore (admin) |
 | `/api/istruttori/:id/attivita` | PUT | Abilitazioni di un istruttore |
 | `/api/incontri` | GET/POST | Elenco paginato (`anno` per l'anno solare, in AND con `da`/`a`) / creazione |
 | `/api/incontri/:id` | GET/PATCH/DELETE | Incontro |
@@ -277,11 +288,14 @@ Backend (`/api`, tutte autenticate con `Authorization: Bearer <jwt>`, tranne `/a
 | `/api/documenti/:id/invio` | POST | Invia (o reinvia) la ricevuta col canale scelto dal socio: notifica ai suoi dispositivi o email; corpo facoltativo `{ destinatario, canale: "email" }` (`canale` = per email questa volta, dopo una notifica non consegnata) *(modulo ricevute)* |
 | `/api/impostazioni` | GET/PATCH | Quota di tesseramento, percentuale di ricarica, testi delle ricevute, casella email delle ricevute (admin; la password si scrive e non si legge) |
 | `/api/impostazioni/email-prova` | POST | Email di prova dalla casella salvata, `{ destinatario }` *(modulo ricevute)* |
-| `/api/push/chiave` | GET | Chiave pubblica VAPID del club, generata al primo uso; 409 senza `SECRETS_ENCRYPTION_KEY` (ogni ruolo) *(modulo ricevute)* |
-| `/api/push/iscrizioni` | POST/DELETE | Iscrive questo dispositivo alle notifiche `{ endpoint, keys, descrizione }` / lo toglie `{ endpoint }` (ogni ruolo, sul proprio account) *(modulo ricevute)* |
-| `/api/push/iscrizioni/:id` | DELETE | Toglie un proprio dispositivo; 404 se è di un altro account *(modulo ricevute)* |
-| `/api/push/prova` | POST | Notifica di prova a un proprio dispositivo `{ endpoint }` → `{ esito, codice }`, 502 se il servizio push rifiuta *(modulo ricevute)* |
+| `/api/push/chiave` | GET | Chiave pubblica VAPID del club, generata al primo uso; 409 senza `SECRETS_ENCRYPTION_KEY` (ogni ruolo) *(modulo ricevute o calendario)* |
+| `/api/push/iscrizioni` | POST/DELETE | Iscrive questo dispositivo alle notifiche `{ endpoint, keys, descrizione }` / lo toglie `{ endpoint }` (ogni ruolo, sul proprio account) *(modulo ricevute o calendario)* |
+| `/api/push/iscrizioni/:id` | DELETE | Toglie un proprio dispositivo; 404 se è di un altro account *(modulo ricevute o calendario)* |
+| `/api/push/prova` | POST | Notifica di prova a un proprio dispositivo `{ endpoint }` → `{ esito, codice }`, 502 se il servizio push rifiuta *(modulo ricevute o calendario)* |
 | `/api/preferenze` | GET/PATCH | Come ricevere le ricevute, `invio_ricevute: "email" \| "push"`, con email della scheda e dispositivi; 409 senza scheda collegata o per push senza dispositivi *(modulo ricevute)* |
+| `/api/calendario` | GET/POST | Slot fra `da` e `a` (al più 62 giorni; admin anche `istruttore_id`), filtrati per ruolo / creazione (istruttore); 409 con `dettagli.conflitto` (`istruttore` o `soci`) se si sovrappone *(modulo calendario)* |
+| `/api/calendario/:id` | PATCH/DELETE | Modifica fino al giorno prima / elimina da oggi in poi, solo il titolare *(modulo calendario)* |
+| `/api/preferenze/calendario` | GET/PATCH | Riepilogo del giorno (istruttore) e giorni di anticipo del promemoria 1–7 o null (chi ha una scheda), con i dispositivi *(modulo calendario)* |
 | `/api/anni` | GET | Anni dal primo con dati a quello in corso, con lo stato di chiusura (ogni ruolo) |
 | `/api/anni/:anno/verifica-chiusura` | GET | Ciò che impedisce di chiudere l'anno (admin) |
 | `/api/anni/:anno/chiusura` | POST | Chiude un anno passato, definitivamente; poi le scritture datate in quell'anno rispondono 409 (admin) |
@@ -339,6 +353,7 @@ Attivi **solo** con il valore esatto `true`, per ambiente:
 |---|---|
 | `ENABLE_MODULE_TESSERAMENTO` | Pagina Tesseramenti e route `/api/tesseramenti` |
 | `ENABLE_MODULE_RICEVUTE` | Pagina Ricevute, route `/api/documenti`, card *Invio email* e `/api/impostazioni/email-prova`; notifiche push e preferenze del socio (`/api/push/*`, `/api/preferenze`, card *Le tue ricevute*, rotta `/ricevuta/:id`) |
+| `ENABLE_MODULE_CALENDARIO` | Pagina Calendario, route `/api/calendario` e `/api/preferenze/calendario`, card *Notifiche* di Impostazioni, notifiche del calendario e giro delle 9:00 (spec 023). Le route `/api/push/*` esistono con Ricevute **o** Calendario |
 | `RECHARGE_MODE` | `free` (predefinito), `percentage`, `map` |
 
 Una route di un modulo spento risponde **404, non 403**: un 403 direbbe a chi
@@ -415,6 +430,14 @@ schema è rotta subito. Rimuovere qualcosa si fa in **due release**.
   resta `PUT` perché il corpo è l'insieme completo delle abilitazioni.
 - **Documentazione delle API**: `backend/docs/openapi.yaml` e `bruno/` si
   aggiornano **nello stesso passaggio** in cui cambia l'endpoint, non dopo.
+- **Supporto dei browser**: nel frontend si usano le funzioni *Baseline widely
+  available* (in tutti i browser principali da almeno 30 mesi). Una *newly
+  available* si usa solo se dove manca la pagina funziona lo stesso (degrada da
+  sé), **senza polyfill**: un polyfill è codice scaricato da tutti per servire
+  solo i dispositivi vecchi, e resta nel progetto dopo che non serve più. Fuori
+  dalla regola le dipendenze interne di una libreria, che non coprono una
+  funzione usata dal nostro codice né toccano l'oggetto globale (es.
+  `temporal-polyfill` dentro FullCalendar 7). Vedi spec 022 (R31) e 023.
 
 ### Test
 
@@ -437,7 +460,7 @@ mano, niente database di sviluppo.
 - I dati si creano **dalle API**, come farebbe un admin; dal database passa
   solo il privilegio del primo admin (`creaAdmin`).
 - **Configurazioni**: un file che prova una variante la chiede a
-  `usaAmbiente({ RECHARGE_MODE, ENABLE_MODULE_TESSERAMENTO, ENABLE_MODULE_RICEVUTE })`
+  `usaAmbiente({ RECHARGE_MODE, ENABLE_MODULE_TESSERAMENTO, ENABLE_MODULE_RICEVUTE, ENABLE_MODULE_CALENDARIO })`
   e riceve servizi avviati così (es. `ricariche-map.test.ts`,
   `moduli-spenti.test.ts`). Un modulo spento si verifica con **tutte** le sue
   rotte a 404 (`moduli.ts`).

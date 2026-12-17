@@ -1,0 +1,20 @@
+meta {
+  name: Tavolozza dei colori (admin)
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{base_url}}/api/istruttori/colori
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token_admin}}
+}
+
+docs {
+  I 12 colori del calendario (spec 023), nell'ordine della tavolozza, con
+  l'istruttore che ha ciascuno (istruttore_id, null se libero).
+}

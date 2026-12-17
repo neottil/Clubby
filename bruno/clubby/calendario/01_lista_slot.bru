@@ -1,0 +1,28 @@
+meta {
+  name: Lista slot (admin)
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{base_url}}/api/calendario?da=2026-12-14&a=2026-12-20
+  body: none
+  auth: bearer
+}
+
+params:query {
+  da: 2026-12-14
+  a: 2026-12-20
+  ~istruttore_id: {{istruttore_id}}
+}
+
+auth:bearer {
+  token: {{token_admin}}
+}
+
+docs {
+  da e a obbligatori, inclusi, al più 62 giorni. Il socio vede solo i suoi
+  slot e senza "soci"; l'istruttore solo i propri; l'admin tutti, e con
+  istruttore_id uno solo. modificabile/eliminabile dicono a chi chiama cosa
+  può fare oggi.
+}

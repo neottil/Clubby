@@ -1,0 +1,27 @@
+meta {
+  name: Imposta colore (admin)
+  type: http
+  seq: 4
+}
+
+put {
+  url: {{base_url}}/api/istruttori/{{istruttore_id}}/colore
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token_admin}}
+}
+
+body:json {
+  {
+    "colore": "#6F4CC5"
+  }
+}
+
+docs {
+  Colore dell'istruttore nel calendario (spec 023, R36-bis). 400 fuori
+  tavolozza, 404 se l'account non è istruttore, 409 se il colore è di un altro
+  istruttore.
+}

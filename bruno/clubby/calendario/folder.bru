@@ -1,0 +1,12 @@
+meta {
+  name: calendario
+}
+
+docs {
+  Calendario degli incontri (spec 023), modulo opzionale: con
+  ENABLE_MODULE_CALENDARIO diverso da "true" ogni richiesta risponde 404.
+
+  Le richieste di scrittura usano token_istruttore: un account istruttore (con
+  le abilitazioni sull'attività di attivita_id). Il socio di socio_id deve
+  esistere; slot_id si copia dalla risposta di "Crea slot".
+}

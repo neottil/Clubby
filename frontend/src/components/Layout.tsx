@@ -29,6 +29,7 @@ const NOMI_PAGINE: Array<[string, string]> = [
   ['/voucher', 'Voucher'],
   ['/soci', 'Soci'],
   ['/incontri', 'Incontri'],
+  ['/calendario', 'Calendario'],
   ['/resoconti', 'Resoconti'],
   ['/resoconto', 'Resoconto'],
   ['/tesseramenti', 'Tesseramenti'],
@@ -112,6 +113,8 @@ export default function Layout({ children }: LayoutProps) {
     { to: '/voucher', label: 'Voucher' },
     ...(user?.isAdmin || user?.isIstruttore ? [{ to: '/soci', label: 'Soci' }] : []),
     { to: '/incontri', label: 'Incontri' },
+    // Calendario degli incontri (spec 023, R1): per ogni ruolo, col modulo.
+    ...(config.moduli.calendario ? [{ to: '/calendario', label: 'Calendario' }] : []),
     // Resoconto è la vista del singolo istruttore: un admin consulta gli
     // stessi dati da Resoconti, scegliendo sé stesso.
     ...(user?.isIstruttore && !user?.isAdmin ? [{ to: '/resoconto', label: 'Resoconto' }] : []),
@@ -129,8 +132,9 @@ export default function Layout({ children }: LayoutProps) {
     { to: '/manuale', label: 'Manuale' },
     { to: '/info',    label: 'Info' },
     // Impostazioni anche per chi ha una scheda socio, col modulo Ricevute:
-    // lì sceglie come ricevere le ricevute (spec 019, R21).
-    ...(user?.isAdmin || (config.moduli.ricevute && socioCollegato === true)
+    // lì sceglie come ricevere le ricevute (spec 019, R21). Col modulo
+    // Calendario per tutti: la card Notifiche è di ogni account (spec 023, R39).
+    ...(user?.isAdmin || config.moduli.calendario || (config.moduli.ricevute && socioCollegato === true)
       ? [{ to: '/impostazioni', label: 'Impostazioni' }]
       : []),
   ];

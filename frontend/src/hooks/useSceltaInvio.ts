@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { InfoInvio } from '../api/client';
 import { indirizzoValido } from '../utils/email';
+import { useControlloForm } from './useControlloForm';
 
 export type ModoEmissione = 'invia' | 'crea';
 
@@ -31,9 +32,13 @@ export function useSceltaInvio(info: InfoInvio | null) {
   // Il campo Invia a solo quando l'invio andrà per email (spec 019).
   const serveIndirizzo = invia && !!info?.indirizzo;
   const pulito = destinatario.trim();
-  const motivoBlocco = serveIndirizzo && !indirizzoValido(pulito)
-    ? (pulito ? 'L\'indirizzo email non è valido' : 'Scrivi a chi inviare la ricevuta')
-    : '';
+  // L'indirizzo sbagliato non spegne il bottone (spec 022, R29): il form
+  // della modale chiama controllo.valido() all'invio e il messaggio compare
+  // sotto il campo Invia a.
+  const controllo = useControlloForm({
+    destinatario: !serveIndirizzo || indirizzoValido(pulito) ? null
+      : pulito ? 'L\'indirizzo non è valido: scrivilo come nome@esempio.it.' : 'Scrivi a chi inviare la ricevuta.',
+  });
 
   return {
     modo, setModo, destinatario, setDestinatario,
@@ -43,7 +48,7 @@ export function useSceltaInvio(info: InfoInvio | null) {
     opzioni: !invia ? {} : serveIndirizzo ? { invia_email: true, email: pulito } : { invia_email: true },
     invia,
     serveIndirizzo,
-    motivoBlocco,
+    controllo,
   };
 }
 

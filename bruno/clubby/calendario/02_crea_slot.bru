@@ -1,0 +1,35 @@
+meta {
+  name: Crea slot (istruttore)
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{base_url}}/api/calendario
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token_istruttore}}
+}
+
+body:json {
+  {
+    "data": "2099-06-10",
+    "tutto_il_giorno": false,
+    "ora_inizio": "16:00",
+    "ora_fine": "17:00",
+    "attivita_id": "{{attivita_id}}",
+    "soci": ["{{socio_id}}"]
+  }
+}
+
+docs {
+  Orari a quarti d'ora; con "tutto_il_giorno": true ora_inizio e ora_fine sono
+  null. 403 se chi chiama non è istruttore, 400 per un giorno passato o
+  un'attività non abilitata. 409 se si sovrappone a un suo slot
+  (dettagli.conflitto = "istruttore") o se un socio è già in uno slot
+  sovrapposto (dettagli.conflitto = "soci", con chi e quando): non si salva
+  niente. I soci ricevono subito una push "Nuovo incontro".
+}

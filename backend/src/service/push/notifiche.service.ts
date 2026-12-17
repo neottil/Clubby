@@ -1,9 +1,11 @@
 /**
  * Notifiche ai dispositivi di un account (spec 019): quella di una ricevuta e
- * quella di prova della card "Le tue ricevute".
+ * quella di prova della card "Le tue ricevute". Le notifiche del calendario
+ * (spec 023) passano da `notificaATutti` con un contenuto loro.
  */
 
 import { randomUUID } from 'node:crypto';
+import { moduloAttivo } from '../../util/moduli.js';
 import { chiaviVapid } from './chiavi.service.js';
 import { inviaPush, type Iscrizione } from './invio.js';
 import { iscrizioniDi, iscrizionePerEndpoint, segnaUso, togliScaduta } from './iscrizioni.service.js';
@@ -19,7 +21,7 @@ export function nomeClub(): string {
 
 /** Cosa riceve il service worker (frontend/src/sw.ts). */
 export interface ContenutoNotifica {
-  tipo: 'ricevuta' | 'prova';
+  tipo: 'ricevuta' | 'prova' | 'calendario';
   titolo: string;
   testo: string;
   /** Dove portare l'app al tocco. */
@@ -39,8 +41,8 @@ export interface EsitoNotifica {
   errori: string[];
 }
 
-async function aUno(chiavi: Awaited<ReturnType<typeof chiaviVapid>>, i: Iscrizione & { id: string }, contenuto: ContenutoNotifica, esito: EsitoNotifica) {
-  const r = await inviaPush(chiavi, i, contenuto as unknown as Record<string, unknown>);
+async function aUno(chiavi: Awaited<ReturnType<typeof chiaviVapid>>, i: Iscrizione & { id: string }, contenuto: ContenutoNotifica, esito: EsitoNotifica, ttl?: number) {
+  const r = await inviaPush(chiavi, i, contenuto as unknown as Record<string, unknown>, ttl);
   if (r.stato === 'accettata') {
     esito.accettati += 1;
     await segnaUso(i.id);
@@ -52,13 +54,17 @@ async function aUno(chiavi: Awaited<ReturnType<typeof chiaviVapid>>, i: Iscrizio
   }
 }
 
-/** Manda a tutti i dispositivi dell'account. Le chiavi mancanti sono un 409. */
-export async function notificaATutti(idViewer: string, contenuto: ContenutoNotifica): Promise<EsitoNotifica> {
+/**
+ * Manda a tutti i dispositivi dell'account. Le chiavi mancanti sono un 409.
+ * `ttl` in secondi: di default quello delle ricevute (vedi invio.ts).
+ */
+export async function notificaATutti(idViewer: string, contenuto: ContenutoNotifica, ttl?: number): Promise<EsitoNotifica> {
   const chiavi = await chiaviVapid();
   const esito: EsitoNotifica = { accettati: 0, scaduti: 0, errori: [] };
+  const iscrizioni = await iscrizioniDi(idViewer);
   // In parallelo: sono richieste a servizi esterni indipendenti, e un telefono
   // il cui servizio non risponde non deve far aspettare gli altri.
-  await Promise.all((await iscrizioniDi(idViewer)).map(i => aUno(chiavi, i, contenuto, esito)));
+  await Promise.all(iscrizioni.map(i => aUno(chiavi, i, contenuto, esito, ttl)));
   return esito;
 }
 
@@ -85,7 +91,11 @@ export async function notificaDiProva(idViewer: string, endpoint: unknown): Prom
   const r = await inviaPush(chiavi, iscrizione, {
     tipo: 'prova',
     titolo: nomeClub(),
-    testo: 'Notifica di prova: se la vedi, le ricevute ti arriveranno qui.',
+    // Col solo modulo Calendario (spec 023) le ricevute non ci sono: la prova
+    // parla di ciò che arriverà davvero.
+    testo: moduloAttivo('ricevute')
+      ? 'Notifica di prova: se la vedi, le ricevute ti arriveranno qui.'
+      : 'Notifica di prova: se la vedi, le notifiche del calendario ti arriveranno qui.',
     url: '/impostazioni',
     tag: 'prova',
     codice,

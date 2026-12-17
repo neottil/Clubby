@@ -54,6 +54,17 @@ export function rotteTesseramento(socioId: string): Richiesta[] {
   ];
 }
 
+export function rotteCalendario(socioId: string): Richiesta[] {
+  return [
+    ['GET', '/api/calendario?da=2026-12-14&a=2026-12-20'],
+    ['POST', '/api/calendario', { data: '2099-12-31', ora_inizio: '09:00', ora_fine: '10:00', attivita_id: NESSUNO, soci: [socioId] }],
+    ['PATCH', `/api/calendario/${NESSUNO}`, { ora_inizio: '10:00' }],
+    ['DELETE', `/api/calendario/${NESSUNO}`],
+    ['GET', '/api/preferenze/calendario'],
+    ['PATCH', '/api/preferenze/calendario', { giorni_promemoria: 1 }],
+  ];
+}
+
 /** Ogni richiesta risponde 404, chiamata da un admin (che altrimenti avrebbe accesso). */
 export async function tutte404(admin: Sessione, richieste: Richiesta[]): Promise<void> {
   for (const [metodo, percorso, corpo] of richieste) {

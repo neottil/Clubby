@@ -28,7 +28,7 @@
  * ricevute selezionate, o quelle di un anno o di un mese.
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import {
   createApiClient, DIMENSIONE_PAGINA,
@@ -54,7 +54,9 @@ import { useSceltaInvio } from '../hooks/useSceltaInvio';
 import { useEmailRicevute } from '../hooks/useEmailRicevute';
 import { ModaleInvio, ModaleInvioMultiplo, StatoInvio } from '../components/InvioRicevute';
 import { MOTIVO_EMAIL_NON_CONFIGURATA } from '../hooks/useEmailRicevute';
-import { euro, dataIso, oggiIso } from '../utils/formato';
+import { euro, dataIso, dataItaliana, oggiIso, leggiImporto } from '../utils/formato';
+import Campo from '../components/Campo';
+import { useControlloForm, inviatoDaBottoneDiInvio } from '../hooks/useControlloForm';
 import { ui } from '../styles/ui';
 import { useSelezione } from '../hooks/useSelezione';
 import { messaggioErrore } from '../utils/errori';
@@ -94,16 +96,17 @@ export default function RicevutePage() {
 
   return (
     <div style={styles.page}>
-      <h2 style={styles.title}>Ricevute</h2>
+      <h1 style={styles.title}>Ricevute</h1>
       <p style={styles.hint}>
         Ricariche dei voucher, quote di tesseramento e incontri non coperti da voucher. Gli incontri
         pagati con il voucher non compaiono: il loro valore è già nella ricarica che li copre.
       </p>
       {error && <Avviso tipo='errore' messaggio={error} onChiudi={() => setError('')} />}
 
-      <div style={styles.filterRow}>
+      <search style={styles.filterRow}>
         <div style={styles.filterSocio}>
           <SocioSelect
+            aria-label='Filtra le ricevute per socio'
             soci={soci}
             value={socioId}
             onChange={setSocioId}
@@ -117,7 +120,7 @@ export default function RicevutePage() {
           from={dataDa} to={dataA} onFromChange={setDataDa} onToChange={setDataA}
           nota={scheda === 'emesse' ? notaAnnoCorrente() : undefined}
         />
-      </div>
+      </search>
 
       <Tabs
         attiva={scheda}
@@ -286,6 +289,17 @@ function SchedaVoci({ api, socioId, da, a, emailConfigurata }: SchedaVociProps) 
       : '';
 
   const sceltaInvio = useSceltaInvio(anteprima?.invio ?? null);
+  // Controllo all'invio (spec 022, R26): la causale nel primo passo,
+  // l'indirizzo (sceltaInvio.controllo) nel passo di conferma.
+  const controlloCausale = useControlloForm({
+    causale: causale.trim() ? null : 'Scrivi la causale della ricevuta.',
+  });
+  const inviaModale = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!inviatoDaBottoneDiInvio(e) || inCorso) return;
+    if (anteprima) { if (sceltaInvio.controllo.valido()) void conferma(); }
+    else if (controlloCausale.valido()) void generaAnteprima();
+  };
 
   const vociScelte = () => selezione.ids.map(chiave => {
     const [tipo, id] = chiave.split(':');
@@ -338,6 +352,7 @@ function SchedaVoci({ api, socioId, da, a, emailConfigurata }: SchedaVociProps) 
     setModaleAperta(false);
     setAnteprima(null);
     setCausale('');
+    controlloCausale.azzera();
     // L'indirizzo scritto a mano vale per quella ricevuta sola: la prossima
     // anteprima riparte da quello della scheda (useSceltaInvio).
   };
@@ -456,21 +471,22 @@ function SchedaVoci({ api, socioId, da, a, emailConfigurata }: SchedaVociProps) 
           title={anteprima ? 'Conferma la ricevuta' : 'Emetti ricevuta'}
           width={anteprima ? 460 : 400}
           onClose={chiudiModale}
+          onSubmit={inviaModale}
           footer={
             anteprima ? (
               <>
-                <button style={styles.btnSecondario} onClick={() => setAnteprima(null)} disabled={inCorso}>
+                <button type='button' style={styles.btnSecondario} onClick={() => setAnteprima(null)} disabled={inCorso}>
                   Indietro
                 </button>
-                <BottoneEmetti scelta={sceltaInvio} onConferma={conferma} inCorso={inCorso} />
+                <BottoneEmetti scelta={sceltaInvio} inCorso={inCorso} />
               </>
             ) : (
               <>
                 <BottoneIcona icona={X} etichetta='Annulla' onClick={chiudiModale} disabled={inCorso} />
                 <button
-                  style={{ ...styles.btn, ...(causale.trim() ? {} : styles.btnSpento) }}
-                  onClick={generaAnteprima}
-                  disabled={!causale.trim() || inCorso}
+                  type='submit'
+                  style={{ ...styles.btn, ...(inCorso ? styles.btnDisabilitato : {}) }}
+                  disabled={inCorso}
                 >
                   {inCorso ? 'Generazione...' : 'Genera anteprima'}
                 </button>
@@ -492,7 +508,7 @@ function SchedaVoci({ api, socioId, da, a, emailConfigurata }: SchedaVociProps) 
                 <br />
                 <span style={styles.lettere}>{anteprima.importo_lettere}</span>
               </p>
-              <button style={styles.btnSecondario} onClick={() => apriPdfBase64(anteprima.pdf_base64)}>
+              <button type='button' style={styles.btnSecondario} onClick={() => apriPdfBase64(anteprima.pdf_base64)}>
                 Apri l'anteprima in PDF
               </button>
               <p style={styles.avvertenza}>
@@ -502,17 +518,21 @@ function SchedaVoci({ api, socioId, da, a, emailConfigurata }: SchedaVociProps) 
               <CampoInvia scelta={sceltaInvio} />
             </>
           ) : (
-            <label style={styles.campo}>
-              Causale
-              <input
-                style={styles.input}
-                value={causale}
-                onChange={e => setCausale(e.target.value)}
-                placeholder='es. educazione cinofila'
-                autoFocus
-                maxLength={500}
-              />
-            </label>
+            <Campo controllo={controlloCausale} nome='causale' etichetta='Causale' obbligatorio style={{}}>
+              {attributi => (
+                <input
+                  {...attributi}
+                  style={styles.input}
+                  value={causale}
+                  onChange={e => setCausale(e.target.value)}
+                  placeholder='es. educazione cinofila'
+                  autoFocus
+                  data-autofocus
+                  autoComplete='off'
+                  maxLength={500}
+                />
+              )}
+            </Campo>
           )}
         </Modal>
       )}
@@ -594,20 +614,35 @@ function ModaleRicevutaLibera({ api, onChiudi, onEmessa }: {
     if (!causaleToccata && campo === 'descrizione' && righe[0]?.chiave === chiave) setCausale(valore);
   };
 
-  const importoRiga = (r: RigaForm) => parseFloat(r.importo);
-  const totale = Math.round(righe.reduce((t, r) => t + (importoRiga(r) > 0 ? importoRiga(r) : 0), 0) * 100) / 100;
+  const importoRiga = (r: RigaForm) => leggiImporto(r.importo) ?? 0;
+  const totale = Math.round(righe.reduce((t, r) => t + importoRiga(r), 0) * 100) / 100;
 
-  const motivoBlocco = !intestatario.trim()
-    ? 'Scrivi l\'intestatario'
-    : !causale.trim()
-      ? 'Scrivi la causale'
-      : righe.some(r => !r.descrizione.trim())
-        ? 'Ogni riga ha bisogno di una descrizione'
-        : righe.some(r => !(importoRiga(r) > 0))
-          ? 'Ogni riga ha bisogno di un importo positivo'
-          : righe.some(r => r.data > oggi)
-            ? 'Una riga ha una data futura'
-            : '';
+  // Controllo all'invio (spec 022, R26–R27), campo per campo e riga per riga,
+  // nell'ordine in cui stanno: il focus va al primo sbagliato.
+  const regole: Record<string, string | null> = {
+    intestatario: intestatario.trim() ? null : "Scrivi l'intestatario.",
+    causale: causale.trim() ? null : 'Scrivi la causale.',
+  };
+  righe.forEach((r, i) => {
+    const n = i + 1;
+    regole[`data-${r.chiave}`] = r.data > oggi ? `Riga ${n}: la data non può essere nel futuro.`
+      : r.data && primaDataAperta && r.data < primaDataAperta ? `Riga ${n}: l'anno di questa data è chiuso, scegli una data dal ${dataItaliana(primaDataAperta)}.`
+      : null;
+    regole[`descrizione-${r.chiave}`] = r.descrizione.trim() ? null : `Riga ${n}: scrivi la descrizione.`;
+    const importo = leggiImporto(r.importo);
+    regole[`importo-${r.chiave}`] = importo !== null && importo > 0 ? null
+      : r.importo.trim() === '' ? `Riga ${n}: scrivi l'importo.`
+      : importo === 0 ? `Riga ${n}: l'importo deve essere maggiore di zero.`
+      : `Riga ${n}: scrivi un importo come 12,50, con al più due decimali.`;
+  });
+  const controllo = useControlloForm(regole);
+  const errori = controllo.errori as Record<string, string | undefined>;
+  const inviaModale = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!inviatoDaBottoneDiInvio(e) || inCorso) return;
+    if (anteprima) { if (sceltaInvio.controllo.valido()) void conferma(); }
+    else if (controllo.valido()) void generaAnteprima();
+  };
 
   const corpo = () => ({
     intestatario: intestatario.trim(),
@@ -649,22 +684,22 @@ function ModaleRicevutaLibera({ api, onChiudi, onEmessa }: {
       title={anteprima ? 'Conferma la ricevuta libera' : 'Ricevuta libera'}
       width={anteprima ? 460 : 640}
       onClose={onChiudi}
+      onSubmit={inviaModale}
       footer={
         anteprima ? (
           <>
-            <button style={styles.btnSecondario} onClick={() => setAnteprima(null)} disabled={inCorso}>
+            <button type='button' style={styles.btnSecondario} onClick={() => setAnteprima(null)} disabled={inCorso}>
               Indietro
             </button>
-            <BottoneEmetti scelta={sceltaInvio} onConferma={conferma} inCorso={inCorso} />
+            <BottoneEmetti scelta={sceltaInvio} inCorso={inCorso} />
           </>
         ) : (
           <>
             <BottoneIcona icona={X} etichetta='Annulla' onClick={onChiudi} disabled={inCorso} />
             <button
-              style={{ ...styles.btn, ...(motivoBlocco ? styles.btnSpento : {}) }}
-              onClick={generaAnteprima}
-              disabled={!!motivoBlocco || inCorso}
-              title={motivoBlocco || undefined}
+              type='submit'
+              style={{ ...styles.btn, ...(inCorso ? styles.btnDisabilitato : {}) }}
+              disabled={inCorso}
             >
               {inCorso ? 'Generazione...' : 'Genera anteprima'}
             </button>
@@ -687,7 +722,7 @@ function ModaleRicevutaLibera({ api, onChiudi, onEmessa }: {
             <br />
             <span style={styles.lettere}>{anteprima.importo_lettere}</span>
           </p>
-          <button style={styles.btnSecondario} onClick={() => apriPdfBase64(anteprima.pdf_base64)}>
+          <button type='button' style={styles.btnSecondario} onClick={() => apriPdfBase64(anteprima.pdf_base64)}>
             Apri l'anteprima in PDF
           </button>
           <p style={styles.avvertenza}>
@@ -702,33 +737,42 @@ function ModaleRicevutaLibera({ api, onChiudi, onEmessa }: {
             Per chi non è socio, ad esempio l'iscritto di un altro club a una gara. Per gli incassi
             di un socio registrati in Clubby usa le voci: la ricevuta libera non compare nella sua area.
           </p>
-          <label style={styles.campo}>
-            Intestatario
-            <input
-              style={styles.input}
-              value={intestatario}
-              onChange={e => setIntestatario(e.target.value)}
-              placeholder='es. Mario Rossi — ASD Cinofila Lago'
-              autoFocus
-              maxLength={200}
-            />
-          </label>
-          <label style={styles.campo}>
-            Causale
-            <input
-              style={styles.input}
-              value={causale}
-              onChange={e => { setCausale(e.target.value); setCausaleToccata(true); }}
-              placeholder='es. iscrizione alla gara del 12 ottobre'
-              maxLength={500}
-            />
-          </label>
+          <Campo controllo={controllo} nome='intestatario' etichetta='Intestatario' obbligatorio style={{}}>
+            {attributi => (
+              <input
+                {...attributi}
+                style={styles.input}
+                value={intestatario}
+                onChange={e => setIntestatario(e.target.value)}
+                placeholder='es. Mario Rossi — ASD Cinofila Lago'
+                autoFocus
+                data-autofocus
+                autoComplete='off'
+                maxLength={200}
+              />
+            )}
+          </Campo>
+          <Campo controllo={controllo} nome='causale' etichetta='Causale' obbligatorio style={{}}>
+            {attributi => (
+              <input
+                {...attributi}
+                style={styles.input}
+                value={causale}
+                onChange={e => { setCausale(e.target.value); setCausaleToccata(true); }}
+                placeholder='es. iscrizione alla gara del 12 ottobre'
+                autoComplete='off'
+                maxLength={500}
+              />
+            )}
+          </Campo>
 
-          <div style={styles.campo}>
-            Righe
+          <fieldset style={styles.righeLibere}>
+            <legend style={styles.legenda}>Righe</legend>
             {righe.map((r, i) => (
-              <div key={r.chiave} style={styles.rigaLibera}>
+              <div key={r.chiave}>
+              <div style={styles.rigaLibera}>
                 <input
+                  {...controllo.attributi(`data-${r.chiave}`)}
                   type='date'
                   style={{ ...styles.input, ...styles.rigaData }}
                   value={r.data}
@@ -738,6 +782,8 @@ function ModaleRicevutaLibera({ api, onChiudi, onEmessa }: {
                   aria-label={`Data della riga ${i + 1}`}
                 />
                 <input
+                  {...controllo.attributi(`descrizione-${r.chiave}`, true)}
+                  autoComplete='off'
                   style={{ ...styles.input, ...styles.rigaDescrizione }}
                   value={r.descrizione}
                   onChange={e => aggiorna(r.chiave, 'descrizione', e.target.value)}
@@ -746,9 +792,10 @@ function ModaleRicevutaLibera({ api, onChiudi, onEmessa }: {
                   aria-label={`Descrizione della riga ${i + 1}`}
                 />
                 <input
-                  type='number'
-                  step='0.01'
-                  min='0.01'
+                  {...controllo.attributi(`importo-${r.chiave}`, true)}
+                  type='text'
+                  inputMode='decimal'
+                  autoComplete='off'
                   style={{ ...styles.input, ...styles.rigaImporto }}
                   value={r.importo}
                   onChange={e => aggiorna(r.chiave, 'importo', e.target.value)}
@@ -763,6 +810,11 @@ function ModaleRicevutaLibera({ api, onChiudi, onEmessa }: {
                   disabled={righe.length === 1}
                 />
               </div>
+              {(['data', 'descrizione', 'importo'] as const).map(campo => {
+                const nome = `${campo}-${r.chiave}`;
+                return errori[nome] && <p key={nome} id={`${controllo.id(nome)}-errore`} style={styles.erroreCampo}>{errori[nome]}</p>;
+              })}
+              </div>
             ))}
             <div style={styles.piedeRighe}>
               <BottoneIcona
@@ -774,7 +826,7 @@ function ModaleRicevutaLibera({ api, onChiudi, onEmessa }: {
               />
               <span>Totale <strong>{euro(totale)}</strong></span>
             </div>
-          </div>
+          </fieldset>
         </div>
       )}
     </Modal>
@@ -1113,19 +1165,23 @@ function ModaleScaricaPeriodo({ api, socioId, nomeSocio, onChiudi }: {
     }
   };
 
+  // Il bottone si spegne se il periodo non ha ricevute: non è un campo
+  // sbagliato, è che non c'è niente da scaricare (lo dice la riga sotto).
   const spento = !quante || scaricando;
+  const campi = useControlloForm({ anno: null, mese: null });
 
   return (
     <Modal
       title='Scarica per periodo'
       width={420}
       onClose={onChiudi}
+      onSubmit={e => { e.preventDefault(); if (inviatoDaBottoneDiInvio(e) && !spento) void scarica(); }}
       footer={
         <>
           <BottoneIcona icona={X} etichetta='Annulla' onClick={onChiudi} disabled={scaricando} />
           <button
+            type='submit'
             style={{ ...styles.btn, ...(spento ? styles.btnSpento : {}) }}
-            onClick={scarica}
             disabled={spento}
             aria-busy={scaricando}
           >
@@ -1136,19 +1192,21 @@ function ModaleScaricaPeriodo({ api, socioId, nomeSocio, onChiudi }: {
     >
       {errore && <Avviso tipo='errore' messaggio={errore} onChiudi={() => setErrore('')} />}
       <div style={styles.formLibera}>
-        <label style={styles.campo}>
-          Anno
-          <select style={styles.input} value={anno} onChange={e => setAnno(Number(e.target.value))}>
-            {anniScelta.map(x => <option key={x} value={x}>{x}</option>)}
-          </select>
-        </label>
-        <label style={styles.campo}>
-          Mese
-          <select style={styles.input} value={mese} onChange={e => setMese(Number(e.target.value))}>
-            <option value={0}>Tutto l'anno</option>
-            {MESI.map((nome, i) => <option key={nome} value={i + 1}>{nome.charAt(0).toUpperCase() + nome.slice(1)}</option>)}
-          </select>
-        </label>
+        <Campo controllo={campi} nome='anno' etichetta='Anno' style={{}}>
+          {attributi => (
+            <select {...attributi} style={styles.selectPieno} value={anno} onChange={e => setAnno(Number(e.target.value))}>
+              {anniScelta.map(x => <option key={x} value={x}>{x}</option>)}
+            </select>
+          )}
+        </Campo>
+        <Campo controllo={campi} nome='mese' etichetta='Mese' style={{}}>
+          {attributi => (
+            <select {...attributi} style={styles.selectPieno} value={mese} onChange={e => setMese(Number(e.target.value))}>
+              <option value={0}>Tutto l'anno</option>
+              {MESI.map((nome, i) => <option key={nome} value={i + 1}>{nome.charAt(0).toUpperCase() + nome.slice(1)}</option>)}
+            </select>
+          )}
+        </Campo>
         <p style={styles.riepilogo} aria-live='polite'>
           {quante === null
             ? 'Conto le ricevute…'
@@ -1203,6 +1261,8 @@ const styles: Record<string, React.CSSProperties> = {
   formLibera: { display: 'flex', flexDirection: 'column', gap: 14 },
   notaLibera: { margin: 0, fontSize: 12, color: '#6b7280', lineHeight: 1.5 },
   rigaLibera: { display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' },
+  righeLibere: { border: 'none', margin: 0, padding: 0, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 6 },
+  legenda: { padding: 0, marginBottom: 4, fontSize: 13, color: '#555', fontWeight: 500 },
   rigaData: { width: 150, flex: '0 0 150px' },
   rigaDescrizione: { width: 'auto', flex: '1 1 200px', minWidth: 0 },
   rigaImporto: { width: 110, flex: '0 0 110px' },

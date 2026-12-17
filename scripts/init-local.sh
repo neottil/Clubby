@@ -83,6 +83,7 @@ AUTH_INTERNAL_URL=$AUTH_BASE_URL
 # corrispondente VITE_ di frontend/.env.local.
 ENABLE_MODULE_TESSERAMENTO=true
 ENABLE_MODULE_RICEVUTE=true
+ENABLE_MODULE_CALENDARIO=true
 
 # Come si registra una ricarica del voucher: free (importo accreditato tale e
 # quale), percentage (importo + una percentuale configurata dall'admin), map
@@ -99,6 +100,11 @@ EMAIL_CONSENTI_SENZA_TLS=true
 # Notifiche push delle ricevute (spec 019): titolo e firma delle notifiche.
 TENANT_NAME=$TENANT_NAME
 APP_DOMAIN=localhost
+
+# Calendario degli incontri (spec 023): fuso del club e ora del giro delle
+# notifiche programmate (riepilogo e promemoria). Questi sono i default.
+CLUB_TIMEZONE=Europe/Rome
+CALENDARIO_ORA_BATCH=09:00
 
 PORT=3000
 EOF
@@ -146,6 +152,7 @@ VITE_TENANT_NAME=$TENANT_NAME
 # pur essendo attive).
 VITE_ENABLE_MODULE_TESSERAMENTO=true
 VITE_ENABLE_MODULE_RICEVUTE=true
+VITE_ENABLE_MODULE_CALENDARIO=true
 
 # Deve corrispondere a RECHARGE_MODE di backend/.env.
 VITE_RECHARGE_MODE=free

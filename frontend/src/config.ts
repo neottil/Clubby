@@ -16,6 +16,7 @@
  *   VITE_LOGO_FILE       logo in branding/ alla radice (opzionale)
  *   VITE_ENABLE_MODULE_TESSERAMENTO  "true" per attivare il modulo
  *   VITE_ENABLE_MODULE_RICEVUTE      "true" per attivare il modulo
+ *   VITE_ENABLE_MODULE_CALENDARIO    "true" per attivare il modulo (spec 023)
  *   VITE_RECHARGE_MODE   free | percentage | map (default free)
  *
  * Attività, costi e istruttori non sono configurazione: sono dati del club,
@@ -43,6 +44,8 @@ export interface Moduli {
   tesseramento: boolean;
   /** Pagina Ricevute: voci da documentare ed emissione delle ricevute. */
   ricevute: boolean;
+  /** Pagina Calendario e card Notifiche nelle Impostazioni (spec 023). */
+  calendario: boolean;
 }
 
 /**
@@ -80,7 +83,7 @@ export const config: ConfigFrontend = {
   tenantName: '',
   tema: {},
   logo: LOGO_PREDEFINITO,
-  moduli: { tesseramento: false, ricevute: false },
+  moduli: { tesseramento: false, ricevute: false, calendario: false },
   modalitaRicarica: 'free',
 };
 
@@ -142,6 +145,7 @@ function daVariabiliVite(): Partial<ConfigFrontend> {
     moduli: {
       tesseramento: env.VITE_ENABLE_MODULE_TESSERAMENTO === 'true',
       ricevute: env.VITE_ENABLE_MODULE_RICEVUTE === 'true',
+      calendario: env.VITE_ENABLE_MODULE_CALENDARIO === 'true',
     },
     modalitaRicarica: modalitaValida(env.VITE_RECHARGE_MODE),
   };
@@ -172,6 +176,7 @@ export async function caricaConfig(): Promise<void> {
     moduli: {
       tesseramento: letta.moduli?.tesseramento === true,
       ricevute: letta.moduli?.ricevute === true,
+      calendario: letta.moduli?.calendario === true,
     },
     modalitaRicarica: modalitaValida(letta.modalitaRicarica),
   });

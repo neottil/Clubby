@@ -44,6 +44,14 @@ quelli che ha tenuto, con la stessa tabella, i totali del periodo nella riga dei
 registrarli e correggerli. L'admin, in Incontri, vede e gestisce tutti gli incontri, con i totali del periodo
 filtrato; nella pagina **Resoconti** consulta quelli tenuti da un istruttore, con gli stessi filtri.
 
+## Calendario
+
+Col modulo Calendario (vedi [Calendario degli incontri](calendario.md)) l'istruttore **programma** i
+propri slot, nelle sole attività a cui è abilitato, e vede solo quelli; il socio vede solo gli slot a
+cui partecipa, senza gli altri partecipanti; l'admin vede tutti gli slot ma scrive solo i propri, se è
+anche istruttore. Ognuno, da Impostazioni, sceglie le proprie notifiche; il colore degli istruttori lo
+sceglie l'admin.
+
 ## Rendicontazione degli incontri
 
 Il club riconosce all'istruttore una percentuale sugli incontri che ha tenuto, e ha bisogno di sapere dove si

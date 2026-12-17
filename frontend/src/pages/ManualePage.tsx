@@ -36,7 +36,7 @@ export default function ManualePage() {
     <div style={styles.page}>
       <h1 style={styles.title}>Manuale</h1>
       <p style={styles.intro}>
-        Come si usa <span translate='no'>{config.tenantName}</span> con il tuo account. Trovi solo le pagine che puoi aprire.
+        Come si usa <span translate='no'>{config.tenantName}</span> con il tuo account.
       </p>
 
       <nav style={styles.indice} aria-label='Indice del manuale'>
