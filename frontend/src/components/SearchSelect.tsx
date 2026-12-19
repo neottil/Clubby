@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { corrispondeRicerca } from '../utils/ricerca';
 import { CAMPO_FONT } from '../styles/ui';
 
@@ -17,7 +17,65 @@ import { CAMPO_FONT } from '../styles/ui';
  * giù spostano l'opzione evidenziata, Invio la sceglie, Esc chiude lasciando
  * il valore di prima. Il focus resta sempre nel campo; l'opzione evidenziata
  * la annuncia aria-activedescendant.
+ *
+ * L'elenco è `position: fixed`, con le coordinate prese dal campo (spec 024):
+ * dentro una modale il corpo scorre (`overflow-y: auto`), e un elenco
+ * `absolute` ne faceva parte, tagliato dal bordo e visibile solo scorrendo.
+ * Un discendente `fixed` non viene tagliato dall'overflow degli antenati
+ * finché nessuno di loro ha `transform`, `filter` o `contain`: se un giorno la
+ * modale o la card ne avessero uno, l'elenco tornerebbe relativo a quella.
+ * Resta nello stesso punto del DOM, quindi dentro il <dialog> (top layer, non
+ * inerte) e con gli stessi legami ARIA.
  */
+
+/** Spazio fra campo ed elenco, e margine minimo dal bordo della parte visibile. */
+const DISTANZA = 4;
+const MARGINE = 8;
+/** Altezza massima dell'elenco, come prima della spec 024. */
+const ALTEZZA_MAX = 220;
+/** Sotto almeno questo spazio (circa 3 righe) l'elenco prova ad aprirsi sopra. */
+const ALTEZZA_MIN_SOTTO = 160;
+
+/** Il primo antenato che scorre in verticale: il corpo di una modale, di solito. */
+function contenitoreCheScorre(el: HTMLElement): HTMLElement | null {
+  for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+    const o = getComputedStyle(p).overflowY;
+    if (o === 'auto' || o === 'scroll') return p;
+  }
+  return null;
+}
+
+/**
+ * Mette l'elenco attaccato al campo, sotto o sopra (spec 024, R1–R3, R6).
+ * Restituisce false se il campo è uscito dalla vista del suo contenitore che
+ * scorre (R5): l'elenco va chiuso.
+ */
+function posizionaElenco(campo: HTMLElement, lista: HTMLElement, contenitore: HTMLElement | null): boolean {
+  const r = campo.getBoundingClientRect();
+  if (contenitore) {
+    const c = contenitore.getBoundingClientRect();
+    if (r.bottom <= c.top || r.top >= c.bottom) return false;
+  }
+  // La parte davvero visibile: su telefono la tastiera la accorcia, e
+  // visualViewport è l'unica misura che lo sa. offsetTop la riporta nelle
+  // coordinate di getBoundingClientRect e di position: fixed.
+  const vv = window.visualViewport;
+  const cima = vv ? vv.offsetTop : 0;
+  const fondo = vv ? vv.offsetTop + vv.height : window.innerHeight;
+  const sotto = fondo - r.bottom - DISTANZA - MARGINE;
+  const sopra = r.top - cima - DISTANZA - MARGINE;
+  const versoAlto = sotto < ALTEZZA_MIN_SOTTO && sopra > sotto;
+  Object.assign(lista.style, {
+    left: `${r.left}px`,
+    width: `${r.width}px`,
+    maxHeight: `${Math.max(0, Math.min(ALTEZZA_MAX, versoAlto ? sopra : sotto))}px`,
+    // Verso l'alto il bordo inferiore dell'elenco va sopra il campo: con
+    // translateY(-100%) non serve conoscerne l'altezza, che cambia filtrando.
+    top: versoAlto ? `${r.top - DISTANZA}px` : `${r.bottom + DISTANZA}px`,
+    transform: versoAlto ? 'translateY(-100%)' : 'none',
+  });
+  return true;
+}
 
 /** Attributi del campo che arrivano dal form: etichetta, obbligo, errore. */
 export interface AttributiCampo {
@@ -69,6 +127,7 @@ export default function SearchSelect<T>({
   // Indice dell'opzione evidenziata nell'elenco filtrato; -1 = nessuna.
   const [attiva, setAttiva] = useState(-1);
   const wrapperRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const listaRef = useRef<HTMLDivElement>(null);
   const prefisso = useId();
   const idLista = `${prefisso}-lista`;
@@ -95,6 +154,42 @@ export default function SearchSelect<T>({
   }, []);
 
   const filtered = entries.filter(e => corrispondeRicerca(e.label, query));
+
+  // A elenco aperto la posizione segue il campo (spec 024, R4): scorrimento
+  // di qualunque contenitore (in cattura, perché lo scroll non risale), finestra
+  // ridimensionata, tastiera del telefono che si apre o si chiude. Il calcolo è
+  // scritto direttamente nello stile dell'elenco, senza stato: scorrendo non
+  // serve rifare il render del componente. useLayoutEffect: la prima posizione
+  // c'è già quando l'elenco compare.
+  useLayoutEffect(() => {
+    const campo = inputRef.current;
+    const lista = listaRef.current;
+    if (!open || !campo || !lista) return;
+    const contenitore = contenitoreCheScorre(campo);
+    let frame = 0;
+    const aggiorna = () => {
+      if (!posizionaElenco(campo, lista, contenitore)) {
+        setOpen(false); setQuery(''); setAttiva(-1);
+      }
+    };
+    const alProssimoFrame = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(aggiorna);
+    };
+    aggiorna();
+    const vv = window.visualViewport;
+    window.addEventListener('scroll', alProssimoFrame, true);
+    window.addEventListener('resize', alProssimoFrame);
+    vv?.addEventListener('resize', alProssimoFrame);
+    vv?.addEventListener('scroll', alProssimoFrame);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', alProssimoFrame, true);
+      window.removeEventListener('resize', alProssimoFrame);
+      vv?.removeEventListener('resize', alProssimoFrame);
+      vv?.removeEventListener('scroll', alProssimoFrame);
+    };
+  }, [open]);
 
   // L'opzione evidenziata resta visibile scorrendo l'elenco con le frecce.
   useEffect(() => {
@@ -153,6 +248,7 @@ export default function SearchSelect<T>({
   return (
     <div style={styles.wrapper} ref={wrapperRef}>
       <input
+        ref={inputRef}
         id={id}
         style={styles.input}
         value={displayValue}
@@ -212,10 +308,11 @@ const styles: Record<string, React.CSSProperties> = {
     width: '100%', padding: '8px 12px', borderRadius: 6, border: '1px solid #ddd',
     fontSize: CAMPO_FONT, boxSizing: 'border-box',
   },
+  // Posizione, larghezza e altezza massima le scrive posizionaElenco.
   dropdown: {
-    position: 'absolute', top: '100%', left: 0, right: 0, marginTop: 4,
+    position: 'fixed', boxSizing: 'border-box',
     background: '#fff', border: '1px solid #ddd', borderRadius: 6,
-    maxHeight: 220, overflowY: 'auto', zIndex: 10, boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
+    overflowY: 'auto', overscrollBehavior: 'contain', zIndex: 10, boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
   },
   option: { padding: '10px 12px', fontSize: 14, cursor: 'pointer' },
   optionSelected: { background: '#eff6ff', fontWeight: 600 },

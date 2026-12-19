@@ -1,4 +1,5 @@
 import { useId, useState } from 'react';
+import { ChevronRight } from 'lucide-react';
 
 interface CardCollassabileProps {
   titolo: string;
@@ -35,7 +36,13 @@ export default function CardCollassabile({
           aria-controls={idContenuto}
           onClick={() => setAperta(a => !a)}
         >
-          <span aria-hidden='true' style={{ ...styles.freccia, transform: aperta ? 'rotate(90deg)' : 'none' }}>▶</span>
+          {/* Icona e non il carattere ▶ (spec 024, R9): Chrome per Android lo
+              disegna con il font delle emoji, come un tasto "play" azzurro. */}
+          <ChevronRight
+            size={16}
+            aria-hidden='true'
+            style={{ ...styles.freccia, transform: aperta ? 'rotate(90deg)' : 'none' }}
+          />
           <span style={styles.titolo}>{titolo}</span>
           {riepilogo && (
             <span style={{ ...styles.riepilogo, ...(attenzione ? styles.riepilogoAttenzione : {}) }}>
@@ -61,7 +68,7 @@ const styles: Record<string, React.CSSProperties> = {
     padding: '14px 24px', background: 'transparent', border: 'none', cursor: 'pointer',
     textAlign: 'left', font: 'inherit', color: '#222', flexWrap: 'wrap',
   },
-  freccia: { fontSize: 11, color: '#888', transition: 'transform 0.15s ease', width: 12, flexShrink: 0 },
+  freccia: { color: '#6b7280', transition: 'transform 0.15s ease', flexShrink: 0 },
   titolo: { fontSize: 16, fontWeight: 700 },
   riepilogo: {
     marginLeft: 'auto', fontSize: 13, fontWeight: 500, color: '#555',

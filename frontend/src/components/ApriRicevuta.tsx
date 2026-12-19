@@ -1,4 +1,5 @@
 import { useState, type CSSProperties } from 'react';
+import { TriangleAlert } from 'lucide-react';
 import type { createApiClient } from '../api/client';
 import { messaggioErrore } from '../utils/errori';
 import { codiceRicevuta, nomeFileRicevuta, scaricaBlob } from '../utils/ricevuta';
@@ -57,7 +58,9 @@ export default function ApriRicevuta({ api, documentoId, anno, numero }: ApriRic
       title={errore || `Scarica la ricevuta ${codice}`}
       aria-label={errore || `Scarica la ricevuta ${codice}`}
     >
-      {inCorso ? '…' : errore ? `⚠ ${codice}` : codice}
+      {/* TriangleAlert e non il carattere ⚠ (spec 024): su Android diventa
+          l'emoji gialla. L'errore lo dicono già title e aria-label. */}
+      {inCorso ? '…' : errore ? <><TriangleAlert size={14} aria-hidden='true' style={styles.avviso} />{codice}</> : codice}
     </button>
   );
 }
@@ -69,4 +72,5 @@ const styles: Record<string, CSSProperties> = {
     color: '#1d4ed8', textDecoration: 'underline',
   },
   codiceErrore: { cursor: 'help', color: '#92400e', textDecoration: 'none' },
+  avviso: { verticalAlign: '-2px', marginRight: 4 },
 };
