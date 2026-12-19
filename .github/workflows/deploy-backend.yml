@@ -98,6 +98,10 @@ jobs:
           # deploy del frontend per nascondere pagine e voci di menu.
           ENABLE_MODULE_TESSERAMENTO: ${{ vars.ENABLE_MODULE_TESSERAMENTO }}
           ENABLE_MODULE_RICEVUTE: ${{ vars.ENABLE_MODULE_RICEVUTE }}
+          # Calendario degli incontri (spec 023), letto anche dal deploy del
+          # frontend. CLUB_TIMEZONE è facoltativa: vuota vale Europe/Rome.
+          ENABLE_MODULE_CALENDARIO: ${{ vars.ENABLE_MODULE_CALENDARIO }}
+          CLUB_TIMEZONE: ${{ vars.CLUB_TIMEZONE }}
           # Logo del club: la STESSA Variable che legge il deploy del
           # frontend. Serve al backend per disegnarlo in cima alle ricevute
           # (service/documenti/logo.ts), prendendolo da branding/ dentro
@@ -110,7 +114,7 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq gettext-base
           mkdir -p k8s/rendered
-          VARS='$KUBE_NAMESPACE $BACKEND_IMAGE $BACKEND_PORT $DB_HOST $DB_PORT $DB_NAME $DB_USER $DB_PASSWORD $SECRETS_ENCRYPTION_KEY $AUTH_DOMAIN $APP_DOMAIN $TENANT_NAME $APP_VERSION $ENABLE_MODULE_TESSERAMENTO $ENABLE_MODULE_RICEVUTE $RECHARGE_MODE $LOGO_FILE'
+          VARS='$KUBE_NAMESPACE $BACKEND_IMAGE $BACKEND_PORT $DB_HOST $DB_PORT $DB_NAME $DB_USER $DB_PASSWORD $SECRETS_ENCRYPTION_KEY $AUTH_DOMAIN $APP_DOMAIN $TENANT_NAME $APP_VERSION $ENABLE_MODULE_TESSERAMENTO $ENABLE_MODULE_RICEVUTE $ENABLE_MODULE_CALENDARIO $CLUB_TIMEZONE $RECHARGE_MODE $LOGO_FILE'
           # Prefisso "backend-" nel nome renderizzato: frontend usa file con lo
           # stesso nome (deployment.yaml, service.yaml, ...) nella propria
           # cartella, ma sulla VPS finiscono nella STESSA directory di deploy
