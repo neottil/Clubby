@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { useAuth } from '../auth/AuthContext';
 import { createApiClient } from '../api/client';
-import { controllaAllApertura } from '../utils/notifiche';
+import { controllaAllApertura, idQuestoDispositivo, permesso } from '../utils/notifiche';
 import { config } from '../config';
 import { theme } from '../theme';
 import { inAppInstallata, nascondiIstruzioniIos, suSafariIos, useIstruzioniIosRichieste } from '../utils/installazione';
@@ -33,7 +33,8 @@ function avvisoIosChiuso(): boolean {
  *   la voce "Installa l'app" del menu (Layout).
  *
  * - **notifiche spente** (spec 019, R25): chi ha scelto di ricevere le
- *   ricevute come notifica ma su questo dispositivo ha tolto il permesso.
+ *   ricevute come notifica ma su questo dispositivo ha tolto il permesso; col
+ *   modulo Calendario (spec 023) anche chi aveva attivato le notifiche qui.
  *
  * Montato una volta sola in App.tsx, fuori dalle rotte: è anche il punto in
  * cui si registra il service worker.
@@ -113,7 +114,11 @@ export default function AvvisiApp() {
           {notificheSpente && (
             <div role='status' style={{ ...styles.barra, ...styles.barraOffline }}>
               <span style={styles.testo}>
-                Le notifiche sono spente su questo dispositivo: le ricevute non ti arrivano qui.
+                {notificheSpente === 'ricevute'
+                  ? 'Le notifiche sono spente su questo dispositivo: le ricevute non ti arrivano qui.'
+                  : notificheSpente === 'calendario'
+                    ? 'Le notifiche sono spente su questo dispositivo: gli avvisi del calendario non ti arrivano qui.'
+                    : 'Le notifiche sono spente su questo dispositivo: ricevute e avvisi del calendario non ti arrivano qui.'}
               </span>
               {/* Un link vero e non il router: questi avvisi stanno fuori dalle rotte. */}
               <a href='/impostazioni' style={{ ...styles.bottoneAggiorna, textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}>Riattivale</a>
@@ -142,28 +147,52 @@ export default function AvvisiApp() {
 
 /**
  * All'apertura dell'app installata, per chi ha scelto le ricevute come
- * notifica (spec 019, R25): se il permesso di questo dispositivo è stato
- * revocato lo dice; altrimenti rinnova da sola l'iscrizione, che il browser
- * può aver cambiato o che Esci ha tolto (R27). Una volta per accesso.
+ * notifica (spec 019, R25) e, col modulo Calendario, per chi aveva attivato le
+ * notifiche su questo dispositivo (spec 023): se il permesso di questo
+ * dispositivo è stato revocato lo dice; altrimenti rinnova da sola
+ * l'iscrizione, che il browser può aver cambiato o che Esci ha tolto (R27).
+ * Una volta per accesso. Dice anche per cosa servivano, per il testo
+ * dell'avviso; null se non c'è nulla da dire.
  */
-function useNotificheSpente(): boolean {
+type NotificheSpente = 'ricevute' | 'calendario' | 'entrambe' | null;
+
+function useNotificheSpente(): NotificheSpente {
   const { user, token, socioCollegato } = useAuth();
-  const [spente, setSpente] = useState(false);
+  const [spente, setSpente] = useState<NotificheSpente>(null);
   const controllato = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!user || !token || socioCollegato !== true || !config.moduli.ricevute || !inAppInstallata()) {
-      if (!user) { controllato.current = null; setSpente(false); }
+    if (!user || !token || !inAppInstallata()) {
+      if (!user) { controllato.current = null; setSpente(null); }
       return;
     }
+    // Si aspetta di sapere se c'è una scheda: deciderlo prima perderebbe le ricevute.
+    if (config.moduli.ricevute && socioCollegato === null) return;
+    const conRicevute = config.moduli.ricevute && socioCollegato === true;
+    if (!conRicevute && !config.moduli.calendario) return;
     if (controllato.current === user.sub) return;
     controllato.current = user.sub;
     const api = createApiClient(token);
-    api.getPreferenze()
-      .then(p => (p.invio_ricevute === 'push' ? controllaAllApertura(api) : 'non-applicabile'))
-      .then(esito => setSpente(esito === 'permesso-revocato'))
-      // Offline o backend irraggiungibile: niente avviso, si riprova al prossimo accesso.
-      .catch(() => {});
+    void (async () => {
+      try {
+        const ricevute = conRicevute && (await api.getPreferenze()).invio_ricevute === 'push';
+        let calendario = false;
+        if (config.moduli.calendario) {
+          // Del calendario arrivano anche gli avvisi immediati, senza scelte:
+          // conta che le notifiche fossero state attivate su QUESTO dispositivo
+          // (registrato, o col permesso già dato), non su un altro.
+          const { dispositivi } = await api.getPreferenzeCalendario();
+          const questo = idQuestoDispositivo();
+          calendario = dispositivi.length > 0 && (permesso() === 'granted' || dispositivi.some(d => d.id === questo));
+        }
+        if (!ricevute && !calendario) return;
+        const esito = await controllaAllApertura(api);
+        if (esito !== 'permesso-revocato') return;
+        setSpente(ricevute && calendario ? 'entrambe' : ricevute ? 'ricevute' : 'calendario');
+      } catch {
+        // Offline o backend irraggiungibile: niente avviso, si riprova al prossimo accesso.
+      }
+    })();
   }, [user, token, socioCollegato]);
 
   return spente;

@@ -1,0 +1,19 @@
+meta {
+  name: Elimina slot (istruttore)
+  type: http
+  seq: 4
+}
+
+delete {
+  url: {{base_url}}/api/calendario/{{slot_id}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token_istruttore}}
+}
+
+docs {
+  Solo il titolare, da oggi in poi (passato: 409). Push "Incontro annullato".
+}

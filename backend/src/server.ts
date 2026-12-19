@@ -34,8 +34,10 @@ import { handler as authHandler } from './handlers/auth.js';
 import { handler as anniHandler } from './handlers/anni.js';
 import { handler as pushHandler } from './handlers/push.js';
 import { handler as preferenzeHandler } from './handlers/preferenze.js';
+import { handler as calendarioHandler } from './handlers/calendario.js';
+import { avviaBatchCalendario } from './service/calendario/batch.js';
 import { versioneInEsecuzione } from './handlers/version.js';
-import { moduloAttivo, type Modulo } from './util/moduli.js';
+import { MODULI, moduloAttivo, type Modulo } from './util/moduli.js';
 import { modalitaRicarica } from './util/ricariche.js';
 
 const PORT = parseInt(process.env.PORT ?? '3000', 10);
@@ -50,21 +52,25 @@ interface RouteMatch {
 }
 
 // `modulo`: la route esiste solo se quel modulo opzionale è attivo (vedi
-// util/moduli.ts). Spento, risponde 404 come qualunque percorso inesistente:
-// un 403 direbbe a chi non ha acquistato il modulo che c'è qualcosa da
-// acquistare, e non è il server a doverlo annunciare.
+// util/moduli.ts); con un elenco, se ne è attivo almeno uno. Spento, risponde
+// 404 come qualunque percorso inesistente: un 403 direbbe a chi non ha
+// acquistato il modulo che c'è qualcosa da acquistare, e non è il server a
+// doverlo annunciare.
 const ROUTES: Array<{
   pattern: RegExp;
   handler: (event: RequestEvent) => Promise<unknown>;
   param: string | null;
-  modulo?: Modulo;
+  modulo?: Modulo | Modulo[];
 }> = [
   { pattern: /^\/api\/auth\/socio$/,                 handler: authHandler,      param: null },
   { pattern: /^\/api\/soci\/([^/]+)$/,               handler: sociHandler,      param: 'id' },
   { pattern: /^\/api\/soci$/,                        handler: sociHandler,      param: null },
   { pattern: /^\/api\/attivita\/([^/]+)$/,           handler: attivitaHandler,  param: 'id' },
   { pattern: /^\/api\/attivita$/,                    handler: attivitaHandler,  param: null },
+  // "colori" prima del ramo con l'id, come "voci" per i documenti.
+  { pattern: /^\/api\/istruttori\/colori$/,          handler: istruttoriHandler, param: null },
   { pattern: /^\/api\/istruttori\/([^/]+)\/attivita$/, handler: istruttoriHandler, param: 'id' },
+  { pattern: /^\/api\/istruttori\/([^/]+)\/colore$/, handler: istruttoriHandler, param: 'id' },
   { pattern: /^\/api\/istruttori$/,                  handler: istruttoriHandler, param: null },
   { pattern: /^\/api\/incontri\/([^/]+)$/,           handler: incontriHandler,  param: 'id' },
   { pattern: /^\/api\/incontri$/,                    handler: incontriHandler,  param: null },
@@ -91,13 +97,18 @@ const ROUTES: Array<{
   // L'email di prova della casella delle ricevute (spec 017): esiste solo
   // col modulo Ricevute, come le rotte di /api/documenti.
   { pattern: /^\/api\/impostazioni\/email-prova$/, handler: impostazioniHandler, param: null, modulo: 'ricevute' },
-  // Notifiche push e preferenze del socio (spec 019): servono solo alle
-  // ricevute, quindi esistono solo col modulo Ricevute, per ogni ruolo.
-  { pattern: /^\/api\/push\/chiave$/,                handler: pushHandler,        param: null, modulo: 'ricevute' },
-  { pattern: /^\/api\/push\/iscrizioni\/([^/]+)$/,   handler: pushHandler,        param: 'id', modulo: 'ricevute' },
-  { pattern: /^\/api\/push\/iscrizioni$/,            handler: pushHandler,        param: null, modulo: 'ricevute' },
-  { pattern: /^\/api\/push\/prova$/,                 handler: pushHandler,        param: null, modulo: 'ricevute' },
+  // Notifiche push (spec 019): i dispositivi servono alle ricevute e al
+  // calendario (spec 023), quindi esistono con l'uno o l'altro modulo.
+  { pattern: /^\/api\/push\/chiave$/,                handler: pushHandler,        param: null, modulo: ['ricevute', 'calendario'] },
+  { pattern: /^\/api\/push\/iscrizioni\/([^/]+)$/,   handler: pushHandler,        param: 'id', modulo: ['ricevute', 'calendario'] },
+  { pattern: /^\/api\/push\/iscrizioni$/,            handler: pushHandler,        param: null, modulo: ['ricevute', 'calendario'] },
+  { pattern: /^\/api\/push\/prova$/,                 handler: pushHandler,        param: null, modulo: ['ricevute', 'calendario'] },
+  // Le preferenze del socio sulle ricevute: solo col modulo Ricevute.
   { pattern: /^\/api\/preferenze$/,                  handler: preferenzeHandler,  param: null, modulo: 'ricevute' },
+  // Calendario degli incontri (spec 023).
+  { pattern: /^\/api\/preferenze\/calendario$/,      handler: preferenzeHandler,  param: null, modulo: 'calendario' },
+  { pattern: /^\/api\/calendario\/([^/]+)$/,         handler: calendarioHandler,  param: 'id', modulo: 'calendario' },
+  { pattern: /^\/api\/calendario$/,                  handler: calendarioHandler,  param: null, modulo: 'calendario' },
   // Anni e loro chiusura (spec 015). Le due azioni hanno un segmento proprio
   // dopo l'anno, quindi l'ordine fra queste righe non conta.
   { pattern: /^\/api\/anni\/([^/]+)\/verifica-chiusura$/, handler: anniHandler, param: 'anno' },
@@ -109,7 +120,7 @@ const ROUTES: Array<{
 
 function route(pathname: string): RouteMatch | null {
   for (const { pattern, handler, param, modulo } of ROUTES) {
-    if (modulo && !moduloAttivo(modulo)) continue;
+    if (modulo && ![modulo].flat().some(m => moduloAttivo(m))) continue;
     const match = pathname.match(pattern);
     if (match) {
       return { handler, params: param ? { [param]: match[1] } : {} };
@@ -275,10 +286,13 @@ server.listen(PORT, HOST, () => {
   console.log(`[server] CORS origin: ${CORS_ORIGIN}`);
   // Un modulo spento fa rispondere 404 alle sue route: senza questa riga, la
   // causa sarebbe indistinguibile da un errore di routing.
-  const moduli = (['tesseramento', 'ricevute'] as const)
+  const moduli = MODULI
     .map(m => `${m}=${moduloAttivo(m) ? 'attivo' : 'spento'}`).join(', ');
   console.log(`[server] Moduli opzionali: ${moduli}`);
   console.log(`[server] Modalità di ricarica: ${modalitaRicarica()}`);
+  // Le notifiche programmate del calendario (spec 023): il timer gira
+  // sempre, ma lavora solo a modulo acceso (lo rilegge a ogni controllo).
+  avviaBatchCalendario();
 });
 
 // Graceful shutdown — necessario in Kubernetes per evitare richieste perse al SIGTERM

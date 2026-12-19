@@ -16,13 +16,18 @@ import RicevutePage from './pages/RicevutePage';
 import InfoPage from './pages/InfoPage';
 import ManualePage from './pages/ManualePage';
 import RicevutaDaNotificaPage from './pages/RicevutaDaNotificaPage';
+import CalendarioPage from './pages/CalendarioPage';
 
 /**
  * Le pagine a cui si torna dopo l'accesso, se ci si arrivava senza sessione:
- * solo la ricevuta aperta da una notifica (spec 019, R28).
+ * solo quelle aperte da una notifica, la ricevuta (spec 019, R28) e il
+ * calendario su un giorno (spec 023).
  */
 const dopoAccesso = (percorso: unknown): string =>
-  typeof percorso === 'string' && /^\/ricevuta\/[0-9a-f-]+$/i.test(percorso) ? percorso : '/';
+  typeof percorso === 'string' &&
+  (/^\/ricevuta\/[0-9a-f-]+$/i.test(percorso) || /^\/calendario(\?data=\d{4}-\d{2}-\d{2})?$/.test(percorso))
+    ? percorso
+    : '/';
 
 function ProtectedRoutes() {
   const { user, isLoading } = useAuth();
@@ -38,7 +43,7 @@ function ProtectedRoutes() {
     return (
       <Routes>
         <Route path='/info' element={<Layout><InfoPage /></Layout>} />
-        <Route path='*'     element={<Navigate to='/login' replace state={{ da: location.pathname }} />} />
+        <Route path='*'     element={<Navigate to='/login' replace state={{ da: location.pathname + location.search }} />} />
       </Routes>
     );
   }
@@ -76,6 +81,9 @@ function ProtectedRoutes() {
             richiesto con la scheda collegata a chi chiama. */}
         {config.moduli.tesseramento && <Route path='/tesseramenti' element={<TesseramentiPage />} />}
         {user.isAdmin && config.moduli.ricevute && <Route path='/ricevute' element={<RicevutePage />} />}
+        {/* Calendario degli incontri (spec 023): ogni ruolo, la pagina sceglie
+            che cosa mostrare; il tocco su una notifica porta qui con ?data=. */}
+        {config.moduli.calendario && <Route path='/calendario' element={<CalendarioPage />} />}
         <Route path='/impostazioni' element={<ImpostazioniPage />} />
         <Route path='/manuale' element={<ManualePage />} />
         {/* Il tocco sulla notifica di una ricevuta (spec 019, R28). */}

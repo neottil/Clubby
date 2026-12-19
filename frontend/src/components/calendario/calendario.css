@@ -1,0 +1,107 @@
+/*
+ * Il calendario (spec 023): ritocchi al tema "classic" di FullCalendar 7, i
+ * cui colori arrivano dalle variabili impostate in CalendarioVista.tsx.
+ * Qui solo ciò che gli stili inline non possono fare: il contenuto dei
+ * blocchi disegnato da noi e gli stati (passato, focus).
+ */
+
+.calendario {
+  background: #fff;
+  border-radius: 12px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.06);
+  padding: 4px;
+  font-size: 14px;
+}
+
+/* Blocco nell'orario: bordo pieno a sinistra, testo nel colore dell'istruttore. */
+.calendario .slot-blocco {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  height: 100%;
+  padding: 2px 6px;
+  border-inline-start: 3px solid;
+  overflow: hidden;
+  line-height: 1.25;
+}
+.calendario .slot-orario {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.calendario .slot-titolo {
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.calendario .slot-soci {
+  font-size: 12px;
+  color: #374151;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Barre di tutto il giorno (riga in alto e mese): piene, testo bianco. */
+.calendario .slot-barra,
+.calendario .slot-mese-barra {
+  display: block;
+  padding: 1px 6px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Mese su computer, come Google Calendar: pallino, ora di inizio, titolo. */
+.calendario .slot-mese-riga {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 1px 4px;
+  color: #1a1a2e;
+  white-space: nowrap;
+}
+.calendario .slot-mese-riga strong {
+  font-variant-numeric: tabular-nums;
+}
+.calendario .slot-pallino {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.calendario .slot-mese-titolo {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Gli slot passati restano leggibili ma si fanno da parte. */
+.calendario .slot-passato {
+  opacity: 0.55;
+}
+
+.calendario .calendario-tutto-il-giorno {
+  display: block;
+  font-size: 11px;
+  line-height: 1.15;
+  text-align: end;
+}
+
+.calendario .slot-nascosto {
+  display: none;
+}
+
+/* Un quarto d'ora: orario e titolo sulla stessa riga, più piccoli. */
+.calendario .slot-corto {
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  padding-block: 0;
+  font-size: 11px;
+}
+.calendario .slot-corto .slot-orario {
+  font-size: 11px;
+}

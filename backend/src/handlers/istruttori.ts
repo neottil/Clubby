@@ -1,5 +1,6 @@
 /**
- * Handler: /api/istruttori e /api/istruttori/{id}/attivita
+ * Handler: /api/istruttori, /api/istruttori/{id}/attivita, /api/istruttori/colori
+ * e /api/istruttori/{id}/colore
  *
  * L'elenco è leggibile da chiunque sia autenticato: l'elenco incontri mostra
  * chi ha tenuto ogni incontro, e senza i nomi resterebbero degli identificativi
@@ -7,7 +8,9 @@
  *
  * Le abilitazioni (quali attività ciascuno può svolgere) sono invece
  * modificabili solo da un admin: decidono che cosa un istruttore può
- * registrare.
+ * registrare. Lo stesso per il colore nel calendario (spec 023, R36-bis),
+ * che sta qui e non dietro il modulo Calendario come le abilitazioni: è un
+ * dato dell'istruttore, e accendendo il modulo lo si ritrova.
  */
 
 import {
@@ -28,6 +31,12 @@ import {
   tutteLeAbilitazioni,
   impostaAbilitazioni,
 } from '../service/attivita.service.js';
+import {
+  coloriIstruttori,
+  coloreDi,
+  impostaColore,
+  tavolozzaConAssegnazioni,
+} from '../service/calendario/colori.service.js';
 
 export const handler = async (
   event: RequestEvent
@@ -45,6 +54,16 @@ export const handler = async (
     if (!tokenChiamante) throw new UnauthorizedError('Token mancante');
 
     // -----------------------------------------------------------
+    // GET /api/istruttori/colori — la tavolozza con chi ha ogni colore.
+    // Prima dell'elenco, che risponderebbe a ogni GET senza id.
+    // -----------------------------------------------------------
+    if (method === 'GET' && path.endsWith('/istruttori/colori')) {
+      requireAdmin(auth);
+      const account = await listaIstruttori(tokenChiamante);
+      return ok(await tavolozzaConAssegnazioni(account.map(a => a.id)));
+    }
+
+    // -----------------------------------------------------------
     // GET /api/istruttori
     // Per l'admin ogni istruttore porta con sé le proprie abilitazioni: il
     // pannello le mostra tutte insieme, e chiederle una per istruttore
@@ -59,6 +78,9 @@ export const handler = async (
         listaIstruttori(tokenChiamante),
         sociPerAccount(),
       ]);
+      // Chi è istruttore riceve qui il suo colore, se ancora non ce l'ha:
+      // è la lettura che ogni pagina fa per prima.
+      const colori = await coloriIstruttori(account.map(a => a.id));
 
       const istruttori = account.map(a => {
         const socio = sociCollegati.get(a.id);
@@ -67,6 +89,7 @@ export const handler = async (
           email: a.email,
           nome: socio?.nome ?? null,
           cognome: socio?.cognome ?? null,
+          colore: coloreDi(colori, a.id),
         };
       });
 
@@ -74,6 +97,16 @@ export const handler = async (
 
       const abilitazioni = await tutteLeAbilitazioni();
       return ok(istruttori.map(i => ({ ...i, attivita_ids: abilitazioni[i.id] ?? [] })));
+    }
+
+    // -----------------------------------------------------------
+    // PUT /api/istruttori/{id}/colore   Body: { colore: "#192DFD" }
+    // -----------------------------------------------------------
+    if (method === 'PUT' && istruttoreId && path.endsWith('/colore')) {
+      requireAdmin(auth);
+      const account = await listaIstruttori(tokenChiamante);
+      const colore = await impostaColore(istruttoreId, corpoJson(event).colore, account.map(a => a.id));
+      return ok({ istruttore_id: istruttoreId, colore });
     }
 
     // -----------------------------------------------------------

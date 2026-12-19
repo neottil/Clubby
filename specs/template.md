@@ -63,6 +63,14 @@ comportamento a modulo spento se la feature sta dietro un `ENABLE_MODULE_*`.
 Pagine e componenti coinvolti. Che cosa vede ciascun ruolo, e che cosa non vede.
 Comportamento su schermo stretto, se la feature tocca una tabella.
 
+## Manuale d'uso
+
+Per ogni ruolo (socio, istruttore, admin): quali sezioni di
+`frontend/src/manuale/sezioni.tsx` cambiano o nascono, e perché. Se nessuna,
+scriverlo con il motivo ("nessuna modifica: la feature non cambia cosa si vede
+o si fa"). Si compila a fine implementazione, rileggendo il manuale: è il
+controllo che dice se va aggiornato.
+
 ## Decisioni
 
 Le scelte prese e il perché. È la sezione che fra sei mesi evita di rifare la

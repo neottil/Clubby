@@ -4,12 +4,14 @@
 
 - [ ] Draft
 - [x] Approvata (Luca, 2026-12-13)
-- [ ] In test (utente)
-- [ ] Completata
+- [x] In test (utente)
+- [x] Completata (Luca, 2026-12-17)
 
-**Versioni**: da compilare alla chiusura. Si tocca solo il frontend (minor:
+**Versioni**: frontend 2.19.2 → **2.20.0** (minor, uno solo per 021 e 022:
 cambiano il comportamento di modali, menu e form e la lettura degli importi).
-Backend e authorizer non si toccano.
+La 022 non tocca backend e authorizer (il backend 3.5.0 è della 021).
+Il bump non era arrivato in main (frontend ancora 2.19.2): il 2.20.0 arriva
+con la 023, che lo porta già e lo conta per entrambe.
 
 ## Problema
 
@@ -274,9 +276,52 @@ con un lettore di schermo.
 
 ## Test dell'utente
 
-Da compilare.
+Luca ha provato la 022 in locale e l'ha portata in main con la 021 (commit
+`e9a853c`, "implementa spec 021 & 022"). Il 2026-12-17, controllando il
+manuale per la 023, è emerso che in main era arrivata solo la prima parte del
+lavoro: l'ultimo giro del 13/12 sera (i file in comune con la 021) era rimasto
+nei file del progetto, perché gli strumenti delle cartelle del Mac si erano
+scollegati prima della copia. Mancavano quindi, in main:
+
+- in Impostazioni, quota di tesseramento, percentuale di ricarica e nuovo
+  taglio ancora `type="number"`, letti con `Number()` (con la virgola il
+  taglio non si aggiungeva) e col bottone spento su campo vuoto (R4, R5, R7,
+  R23, R29); `<h2>` come titolo della pagina (R20);
+- in Soci e Ricevute i form del socio, di Emetti ricevuta e della ricevuta
+  libera (R23–R29), il controllo dell'indirizzo in Crea e invia
+  (`useSceltaInvio`, `SceltaInvio`) e `form` in `BottoneIcona`;
+- il paragrafo sui form e sulla tastiera nel manuale (R32);
+- questa spec ancora a Approvata.
+
+Recuperati il 17/12 su `feature/spec-023` (la 022 era già in main), su
+richiesta di Luca: i file del 13/12 sono stati riportati sopra main con
+un'unione a tre vie, tenendo le modifiche della 023 in `ImpostazioniPage.tsx`
+e in `sezioni.tsx`. Sempre su sua richiesta la spec è Completata: le parti
+recuperate si provano insieme alla 023.
 
 ## Verifica
 
-Da compilare. Oltre ai controlli manuali: `npm run build` e `npm run lint` a
-zero errori (la suite `tests/api/` non copre il frontend).
+13/12/2026, nel container sul frontend completo (021 + 022): `tsc -b` senza
+errori, `eslint` 0 errori (16 warning già presenti prima), `vite build`
+riuscita. La suite `tests/api/` non copre il frontend (la 021 l'ha eseguita:
+317/317). I controlli manuali della tabella dei requisiti restano da fare in
+locale e in dev.
+
+Come è fatto: `components/Campo.tsx` (etichetta legata, asterisco, messaggio)
+e `hooks/useControlloForm.ts` (regole per campo, focus sul primo errore,
+`inviatoDaBottoneDiInvio` che ignora i submit da bottoni senza type);
+`leggiImporto`, `importoInCampo`, `leggiDecimale` in `utils/formato.ts`;
+`Modal` con `onSubmit` (corpo e azioni in un `<form>` con `display: contents`);
+`BottoneIcona` e `BottoneConMenu` con `invia` (e `form` per le righe di
+tabella: nuovo taglio, modifica attività); `useSceltaInvio` con il controllo
+dell'indirizzo di Crea e invia. Ricerche in `<search>`; `<title>` della scheda
+da `Layout`.
+
+17/12/2026, dopo il recupero su `feature/spec-023`: `vite build` riuscita,
+`eslint` 0 errori (16 warning, gli stessi); nessun campo `type="number"` né
+`parseFloat` rimasto nel frontend; nessun bottone di conferma spento per un
+campo mancante (restano spenti, per scelta, Emetti ricevuta con voci di soci
+diversi, Salva della casella email senza modifiche e i bottoni durante
+l'invio); un `<h1>` per pagina, Calendario compreso. Le pagine della 023
+(Calendario, finestra dello slot, card Notifiche) seguono già le regole dei
+form di questa spec.

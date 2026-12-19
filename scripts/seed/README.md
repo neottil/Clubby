@@ -33,6 +33,7 @@ con `source` i file di questa cartella, nell'ordine in cui vanno eseguiti.
 | `08-riepilogo.sh` | riepilogo finale, letto dal database |
 | `09-storico-per-anno.sh` | due anni passati a date assolute, il più vecchio chiuso (spec 015), con il suo riepilogo |
 | `10-casella-email.sh` | la casella delle ricevute puntata su Mailpit (spec 017), con la password cifrata con `SECRETS_ENCRYPTION_KEY` di `backend/.env` |
+| `11-calendario.sh` | slot del calendario (spec 023) a date relative a oggi, e le preferenze delle notifiche di Bianchi e Moretti |
 
 ## Prerequisiti
 
@@ -207,3 +208,27 @@ Bianchi a tutte le attività attive; Ferrari solo a Educazione, Dog Dance e
 Mantrailing — per verificare che un istruttore non possa registrare un incontro
 di un'attività non sua. Il listino ha cinque attività attive e una disattivata
 (Agility), per provare la gestione del listino.
+
+### Calendario (spec 023)
+
+`11-calendario.sh` crea otto slot a date **relative a oggi** nel fuso del club,
+così il calendario ha sempre qualcosa nella settimana in cui si apre:
+
+| Quando | Istruttore | Attività | Soci | Per provare |
+|---|---|---|---|---|
+| 3 giorni fa, 18:00 | Ferrari | Educazione | Rinaldi | un giorno passato, in sola lettura |
+| oggi, 17:00 | Ferrari | Mantrailing | Rinaldi | lo slot di oggi, che si può solo eliminare |
+| domani, 16:00 | Bianchi | Mantrailing | Moretti, Costa | due istruttori nello stesso orario, affiancati con colori diversi |
+| domani, 16:00 | Ferrari | Dog Dance | Rinaldi | |
+| fra 2 giorni, 9:00 | Bianchi | Educazione | Costa, Ferrari | un'istruttrice che partecipa come socia |
+| fra 2 giorni, 18:30 | Ferrari | Educazione | Rinaldi | |
+| fra 3 giorni | Bianchi | K9 Cross Training, **tutto il giorno** | Moretti, Costa, Vitali | la barra in alto e nel mese |
+| fra 7 giorni, 18:00 | Bianchi | Dog Dance | Vitali | la settimana successiva |
+
+Nessun socio è in due slot sovrapposti, come vuole l'API. Bianchi ha il
+**riepilogo del giorno** acceso e Moretti il **promemoria** il giorno prima; le
+notifiche arrivano solo dopo averle attivate sul dispositivo dalla card
+*Notifiche*. I colori degli istruttori non si scrivono: li assegna il backend
+alla prima apertura, nell'ordine della tavolozza. Senza la migrazione 010 il
+passo si salta.
+

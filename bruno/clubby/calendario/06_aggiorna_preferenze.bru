@@ -1,0 +1,27 @@
+meta {
+  name: Aggiorna preferenze del calendario
+  type: http
+  seq: 6
+}
+
+patch {
+  url: {{base_url}}/api/preferenze/calendario
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token_viewer}}
+}
+
+body:json {
+  {
+    "giorni_promemoria": 1
+  }
+}
+
+docs {
+  giorni_promemoria: 1-7 o null (nessuno), solo con una scheda collegata (409
+  senza). riepilogo: true/false, solo per un istruttore (403 altrimenti).
+  Le notifiche programmate partono alle 9:00 del club.
+}

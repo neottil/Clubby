@@ -90,6 +90,7 @@ jobs:
           # 404. Attivi con il valore esatto "true".
           ENABLE_MODULE_TESSERAMENTO: ${{ vars.ENABLE_MODULE_TESSERAMENTO }}
           ENABLE_MODULE_RICEVUTE: ${{ vars.ENABLE_MODULE_RICEVUTE }}
+          ENABLE_MODULE_CALENDARIO: ${{ vars.ENABLE_MODULE_CALENDARIO }}
           # Stessa Variable letta dal backend: qui serve solo a costruire il
           # modulo di ricarica (campo libero o select dei tagli).
           RECHARGE_MODE: ${{ vars.RECHARGE_MODE }}
@@ -122,6 +123,7 @@ jobs:
             --arg navText "$THEME_NAV_TEXT" \
             --arg tesseramento "$ENABLE_MODULE_TESSERAMENTO" \
             --arg ricevute "$ENABLE_MODULE_RICEVUTE" \
+            --arg calendario "$ENABLE_MODULE_CALENDARIO" \
             --arg ricarica "$RECHARGE_MODE" \
             '{
               apiBaseUrl: $api,
@@ -132,7 +134,8 @@ jobs:
                       success: $success, navBg: $navBg, navText: $navText}
                      | with_entries(select(.value != ""))),
               moduli: {tesseramento: ($tesseramento == "true"),
-                       ricevute: ($ricevute == "true")},
+                       ricevute: ($ricevute == "true"),
+                       calendario: ($calendario == "true")},
               modalitaRicarica: (if ($ricarica == "percentage" or $ricarica == "map")
                                  then $ricarica else "free" end)
             }')

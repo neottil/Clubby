@@ -8,6 +8,8 @@
  *   ENABLE_MODULE_TESSERAMENTO   /api/tesseramenti, quota nelle Impostazioni
  *   ENABLE_MODULE_RICEVUTE       /api/documenti (voci da registrare, emissione
  *                                e ricevute in PDF)
+ *   ENABLE_MODULE_CALENDARIO     /api/calendario, /api/preferenze/calendario e
+ *                                le notifiche del calendario (spec 023)
  *
  * Attivi SOLO con il valore esatto "true": una variabile mancante, vuota o
  * scritta male lascia il modulo spento. È la scelta prudente per una
@@ -22,12 +24,16 @@
  * di menu inutili, questo è il controllo vero.
  */
 
-export type Modulo = 'tesseramento' | 'ricevute';
+export type Modulo = 'tesseramento' | 'ricevute' | 'calendario';
 
 const VARIABILE: Record<Modulo, string> = {
   tesseramento: 'ENABLE_MODULE_TESSERAMENTO',
   ricevute: 'ENABLE_MODULE_RICEVUTE',
+  calendario: 'ENABLE_MODULE_CALENDARIO',
 };
+
+/** Tutti i moduli, per il riepilogo stampato all'avvio. */
+export const MODULI: readonly Modulo[] = ['tesseramento', 'ricevute', 'calendario'];
 
 /**
  * Letto a ogni chiamata e non una volta sola all'avvio: i test cambiano le

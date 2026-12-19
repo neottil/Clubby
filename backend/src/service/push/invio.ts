@@ -37,7 +37,11 @@ export type Esito =
   | { stato: 'scaduta' }
   | { stato: 'errore'; messaggio: string };
 
-/** Quanto un servizio push conserva il messaggio se il dispositivo è spento. */
+/**
+ * Quanto un servizio push conserva il messaggio se il dispositivo è spento:
+ * una settimana per le ricevute. Le notifiche del calendario passano un TTL
+ * proprio (spec 023): un promemoria consegnato dopo l'incontro è rumore.
+ */
 export const TTL_SECONDI = 7 * 24 * 60 * 60;
 
 /** Tempo massimo di una richiesta al servizio push. */
@@ -62,7 +66,8 @@ export function soggetto(): string {
 export async function inviaPush(
   chiavi: ChiaviVapid,
   iscrizione: Iscrizione,
-  contenuto: Record<string, unknown>
+  contenuto: Record<string, unknown>,
+  ttl: number = TTL_SECONDI
 ): Promise<Esito> {
   let richiesta;
   try {
@@ -71,10 +76,13 @@ export async function inviaPush(
       JSON.stringify(contenuto),
       {
         vapidDetails: { subject: soggetto(), publicKey: chiavi.pubblica, privateKey: chiavi.privata },
-        TTL: TTL_SECONDI,
+        // Almeno un minuto: con 0 un servizio push scarta subito il messaggio
+        // se il dispositivo non è raggiungibile in quell'istante.
+        TTL: Math.max(60, Math.floor(ttl)),
         contentEncoding: 'aes128gcm',
-        // Una ricevuta non è urgente: "normal" lascia al telefono scegliere il
-        // momento, senza svegliarlo apposta dal risparmio energetico.
+        // Né una ricevuta né un incontro sono urgenti: "normal" lascia al
+        // telefono scegliere il momento, senza svegliarlo apposta dal
+        // risparmio energetico. Il calendario tiene la stessa priorità (spec 023).
         urgency: 'normal',
       }
     );

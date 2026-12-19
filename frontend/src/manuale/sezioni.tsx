@@ -15,7 +15,7 @@ import type { ReactNode } from 'react';
 import type { ModalitaRicarica, Moduli } from '../config';
 import ModalitaRicariche from './ModalitaRicariche';
 import {
-  CalendarX, ChevronsDown, Eye, HandCoins, History, IdCard, KeyRound, Link, List, Lock,
+  CalendarX, Check, ChevronsDown, Eye, HandCoins, History, IdCard, KeyRound, Link, List, Lock,
   LockOpen, LogOut, MailCheck, MailWarning, Pencil, Plus, Send, Trash2, Unlink, X,
 } from 'lucide-react';
 import Pulsante from './Pulsante';
@@ -94,6 +94,20 @@ export const SEZIONI: Sezione[] = [
           accanto alle date lo ricorda la scritta <strong>Senza date: solo il {new Date().getFullYear()}</strong>.
           Per un anno passato imposta <strong>Dal</strong> e <strong>Al</strong>: con le date l'elenco le
           segue, in qualsiasi anno. <Pulsante icona={CalendarX} nome='Azzera date' /> riporta all'anno in corso.
+        </p>
+        <p>
+          Nei moduli i campi con l'asterisco (<strong>*</strong>) sono obbligatori. Premendo{' '}
+          <strong>Invio</strong> in un campo (o <strong>Vai</strong> sulla tastiera del telefono) il modulo si
+          salva, come col pulsante; nelle note Invio va a capo. Il pulsante di salvataggio è sempre attivo: se
+          manca qualcosa o un valore non va, sotto il campo compare un messaggio che dice come correggerlo, e
+          il cursore va sul primo campo da sistemare. Gli <strong>importi</strong> si scrivono con la virgola
+          o col punto, con al più due decimali: <strong>12,50</strong> o <strong>12.5</strong>.
+        </p>
+        <p>
+          Tutto si fa anche da tastiera: <strong>Tab</strong> passa da un controllo all'altro,{' '}
+          <strong>Esc</strong> chiude finestre e menu, e nei campi Socio e Attività le frecce scelgono fra le
+          proposte e Invio conferma. I messaggi di errore restano finché non li chiudi con la ×; quelli di
+          conferma spariscono da soli dopo 20 secondi.
         </p>
         <p>
           Quando il club chiude un anno, le sue righe restano consultabili ma non si modificano più: al posto
@@ -297,9 +311,134 @@ export const SEZIONI: Sezione[] = [
     ),
   },
 
+  {
+    id: 'il-tuo-calendario',
+    titolo: 'Il calendario dei tuoi incontri',
+    gruppo: 'I tuoi dati',
+    // L'admin vede il calendario di tutti: la sua sezione è in Amministrazione.
+    visibile: c => c.moduli.calendario && haScheda(c) && !c.admin,
+    contenuto: c => (
+      <>
+        <p>
+          La pagina <strong>Calendario</strong> mostra gli incontri in programma a cui l'istruttore ti ha
+          inserito, con giorno, orario, attività e istruttore. Gli altri partecipanti non li vedi. Ogni
+          istruttore ha un suo colore, lo stesso per tutti.
+        </p>
+        <p>
+          Sul computer scegli <strong>Giorno</strong>, <strong>Settimana</strong> o <strong>Mese</strong>; sul
+          telefono, in alto c'è la settimana: tocca un giorno per vederlo, e <strong>Mostra il mese</strong>{' '}
+          apre il mese intero. Un pallino sotto un giorno vuol dire che quel giorno hai un incontro. Tocca un
+          incontro per i dettagli. Gli incontri di tutto il giorno sono una barra in alto.
+        </p>
+        <p>
+          Le frecce accanto al titolo passano al periodo precedente o successivo, e <strong>Oggi</strong> ti
+          riporta a oggi. Nel mese, un giorno con più di tre incontri mostra <strong>+N</strong>: toccalo, o
+          tocca il giorno, per aprirlo.
+        </p>
+        <p>
+          Il calendario lo scrivono gli istruttori: se un orario non ti va bene, parlane con il tuo.
+          {c.istruttore && <> Da istruttore, qui vedi anche i tuoi slot: vedi <a href="#istruttore-calendario">Programmare gli incontri</a>.</>}
+        </p>
+        <p>
+          Se hai attivato le notifiche (vedi <a href="#notifiche-calendario">Le notifiche del calendario</a>), ti
+          arriva un avviso quando vieni inserito in un incontro, quando cambia giorno, orario o attività,
+          quando viene annullato o quando vieni tolto.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: 'notifiche-calendario',
+    titolo: 'Le notifiche del calendario',
+    gruppo: 'I tuoi dati',
+    visibile: c => c.moduli.calendario,
+    contenuto: c => (
+      <>
+        <p>
+          Gli avvisi del calendario arrivano come notifica nell'<strong>app installata</strong> (vedi{' '}
+          <a href="#installare-app">Installare l'app sul telefono</a>). Si attivano dal menu,{' '}
+          <strong>Impostazioni</strong> › card <strong>Notifiche</strong>: tocca{' '}
+          <strong>Attiva le notifiche su questo dispositivo</strong>, rispondi <strong>Consenti</strong> al
+          permesso e conferma con <strong>Sì, l'ho vista</strong> la notifica di prova. Se non compare, la card
+          dice cosa controllare sul telefono
+          {c.moduli.ricevute && haScheda(c) && <>, come in <a href="#ricevute-sul-telefono">Ricevere le ricevute sul telefono</a></>}.
+        </p>
+        <p>
+          La card elenca i dispositivi con le notifiche attive: ne togli uno con{' '}
+          <Pulsante icona={Trash2} nome='Togli' />. Gli avvisi su un incontro creato, spostato, cambiato o
+          annullato arrivano subito, a tutti i tuoi dispositivi. Se sul telefono togli il permesso delle
+          notifiche all'app, all'apertura un avviso in cima lo dice: <strong>Riattivale</strong> porta alla card. Nella stessa card scegli
+          quelli del mattino, mandati ogni giorno a un'ora fissa:
+        </p>
+        <ul style={stili.elenco}>
+          {haScheda(c) && (
+            <li>
+              <strong>Promemoria degli incontri</strong>: con quanti giorni di anticipo (da{' '}
+              <strong>Il giorno prima</strong> a <strong>7 giorni prima</strong>) ricevere un avviso degli
+              incontri a cui partecipi. Per default nessuno.
+            </li>
+          )}
+          {c.istruttore && (
+            <li>
+              <strong>Riepilogo del giorno</strong>, per gli istruttori: ogni mattina gli incontri che tieni
+              oggi, solo nei giorni in cui ne hai. Per default è spento.
+            </li>
+          )}
+        </ul>
+      </>
+    ),
+  },
+
   // ---------------------------------------------------------------------
   // Istruttore
   // ---------------------------------------------------------------------
+  {
+    id: 'istruttore-calendario',
+    titolo: 'Programmare gli incontri: il Calendario',
+    gruppo: 'Istruttore',
+    visibile: c => c.moduli.calendario && c.istruttore,
+    contenuto: c => (
+      <>
+        <p>
+          Nella pagina <strong>Calendario</strong> programmi i tuoi <strong>slot</strong>: un giorno, un orario
+          (o <strong>Tutto il giorno</strong>), un'attività fra quelle a cui sei abilitato e almeno un socio.
+          {c.admin
+            ? ' Vedi anche gli slot degli altri istruttori, in sola lettura: cambi solo i tuoi.'
+            : ' Vedi solo i tuoi slot: quelli degli altri istruttori non compaiono.'}
+        </p>
+        <p>
+          Nei tuoi slot leggi l'attività e i cognomi dei soci
+          {c.admin ? '; in quelli degli altri, prima il cognome dell\'istruttore e poi l\'attività.' : '.'}
+        </p>
+        <p>
+          Per crearne uno, in <strong>Giorno</strong> o <strong>Settimana</strong>, trascina sulla griglia
+          l'orario che vuoi (un clic propone un'ora; sul telefono tieni premuto prima di trascinare), oppure
+          usa <Pulsante icona={Plus} nome='Nuovo slot' />. Gli orari vanno a quarti d'ora. Nella finestra scegli
+          l'attività e cerca i soci da aggiungere; ognuno si toglie con la sua <strong>×</strong>. Salva con{' '}
+          <Pulsante icona={Check} nome='Salva' />.
+        </p>
+        <p>
+          Uno slot si modifica fino al <strong>giorno prima</strong>: toccalo per aprirlo, oppure trascinalo
+          su un altro orario o allungalo dal bordo in basso. Si sposta solo a un giorno da domani in poi. <strong>Il giorno stesso</strong> non si modifica
+          più, si può solo eliminare con <Pulsante icona={Trash2} nome='Elimina slot' />; i giorni passati
+          restano in sola lettura.
+        </p>
+        <p>
+          Non puoi avere due slot sovrapposti, e un socio non può stare in due slot nello stesso orario: se
+          un socio è già impegnato, Clubby te lo dice e lo slot non si salva. Toglilo, o scegli un altro
+          orario. Uno slot di tutto il giorno si sovrappone a ogni altro slot di quel giorno.
+        </p>
+        <p>
+          Quando salvi, sposti o elimini uno slot, i soci con le notifiche attive ricevono un avviso subito;
+          anche chi togli dallo slot.
+        </p>
+        <p>
+          Lo slot è solo il programma: l'incontro, con costo e addebito, si registra come sempre dalla pagina{' '}
+          {c.admin ? <strong>Incontri</strong> : <strong>Resoconto</strong>}.
+        </p>
+      </>
+    ),
+  },
   {
     id: 'istruttore-soci-voucher',
     titolo: 'Soci e voucher dei soci',
@@ -708,6 +847,33 @@ export const SEZIONI: Sezione[] = [
     ),
   },
   {
+    id: 'admin-calendario',
+    titolo: 'Calendario e colori degli istruttori',
+    gruppo: 'Amministrazione',
+    visibile: c => c.moduli.calendario && c.admin,
+    contenuto: () => (
+      <>
+        <p>
+          La pagina <strong>Calendario</strong> mostra gli slot di tutti gli istruttori, ciascuno nel suo
+          colore, con i soci di ogni slot. Il menu <strong>Tutti gli istruttori</strong> ne mostra uno solo.
+          Gli slot degli altri sono in sola lettura: se sei anche istruttore, programmi i tuoi come descritto in{' '}
+          <a href="#istruttore-calendario">Programmare gli incontri</a>.
+        </p>
+        <p>
+          Il colore di ogni istruttore si sceglie in <strong>Impostazioni</strong> › card{' '}
+          <strong>Abilitazioni degli istruttori</strong>, colonna <strong>Colore</strong>: tocca il pallino e
+          scegli fra i 12 colori. Un colore è di un solo istruttore: quelli già presi sono spenti, col nome di
+          chi li ha. Chi diventa istruttore riceve da solo il primo colore libero; oltre i 12 resta grigio
+          finché un colore non si libera.
+        </p>
+        <p>
+          Un socio che è in uno slot di oggi o dei giorni successivi non si può eliminare, e lo stesso vale
+          per un'attività: prima l'istruttore lo toglie dallo slot, o elimina lo slot.
+        </p>
+      </>
+    ),
+  },
+  {
     id: 'admin-impostazioni',
     titolo: 'Impostazioni',
     gruppo: 'Amministrazione',
@@ -720,6 +886,12 @@ export const SEZIONI: Sezione[] = [
             <li>
               <strong>Le tue ricevute</strong>, in cima: come ricevi tu le ricevute, se hai una scheda socio
               (vedi <a href="#ricevute-sul-telefono">Ricevere le ricevute sul telefono</a>).
+            </li>
+          )}
+          {c.moduli.calendario && (
+            <li>
+              <strong>Notifiche</strong>, anch'essa in cima: le notifiche del calendario su questo dispositivo (vedi{' '}
+              <a href="#notifiche-calendario">Le notifiche del calendario</a>).
             </li>
           )}
           <li>
@@ -754,6 +926,7 @@ export const SEZIONI: Sezione[] = [
           <li>
             <strong>Abilitazioni degli istruttori</strong>: per ogni istruttore, le attività che può tenere.
             Un istruttore non può registrare incontri di attività a cui non è abilitato.
+            {c.moduli.calendario && <> Nella colonna <strong>Colore</strong> scegli il suo colore nel calendario.</>}
           </li>
           <li>
             <strong>Anni</strong>: gli anni con dati e il loro stato. Su un anno passato,{' '}

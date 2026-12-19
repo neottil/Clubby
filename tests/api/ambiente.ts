@@ -35,6 +35,15 @@ export interface Configurazione {
   RECHARGE_MODE?: string;
   ENABLE_MODULE_TESSERAMENTO?: 'true' | 'false';
   ENABLE_MODULE_RICEVUTE?: 'true' | 'false';
+  /** Spento di default: i file che non parlano del calendario non lo vedono. */
+  ENABLE_MODULE_CALENDARIO?: 'true' | 'false';
+  /**
+   * Il batch delle notifiche del calendario (spec 023): a che ora parte e ogni
+   * quanto il backend controlla. Il file dei promemoria lo fa partire a
+   * mezzanotte e controllare spesso, per non aspettare le 9.
+   */
+  CALENDARIO_ORA_BATCH?: string;
+  CALENDARIO_INTERVALLO_MS?: string;
   /**
    * La chiave con cui il backend cifra la password della casella (spec 017).
    * Di default quella dell'esecuzione; '' per provare un backend senza.
@@ -46,6 +55,9 @@ const PREDEFINITA: Required<Configurazione> = {
   RECHARGE_MODE: 'free',
   ENABLE_MODULE_TESSERAMENTO: 'true',
   ENABLE_MODULE_RICEVUTE: 'true',
+  ENABLE_MODULE_CALENDARIO: 'false',
+  CALENDARIO_ORA_BATCH: '09:00',
+  CALENDARIO_INTERVALLO_MS: '60000',
   SECRETS_ENCRYPTION_KEY: process.env.TEST_SECRETS_ENCRYPTION_KEY ?? '',
 };
 

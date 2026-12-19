@@ -1,4 +1,5 @@
-import { query } from '../db/client.js';
+import { query, withTransaction } from '../db/client.js';
+import { slotFuturiDelSocio, togliSocioDagliSlotPassati } from './calendario/slot.service.js';
 import { NotFoundError, BadRequestError } from '../middleware/auth.js';
 import { limiteEOffset, direzione } from '../util/paginazione.js';
 import { condizioniRicerca } from '../util/ricerca.js';
@@ -379,7 +380,21 @@ export async function deleteSocio(id: string): Promise<void> {
     );
   }
 
-  await query(`DELETE FROM socio WHERE id = :id`, { id });
+  // Calendario (spec 023, R18): un socio atteso a un incontro di oggi o futuro
+  // non sparisce in silenzio dal programma dell'istruttore. Gli slot passati
+  // non sono storico contabile e non lo trattengono.
+  const futuri = await slotFuturiDelSocio(id);
+  if (futuri > 0) {
+    throw new BadRequestError(
+      `Questo socio non può essere eliminato: è in ${futuri} slot del calendario di oggi o dei prossimi giorni. ` +
+      "Chiedi all'istruttore di toglierlo, poi riprova."
+    );
+  }
+
+  await withTransaction(async q => {
+    await togliSocioDagliSlotPassati(id, q);
+    await q(`DELETE FROM socio WHERE id = :id`, { id });
+  });
 }
 
 // Il collegamento account ↔ socio si fa con collegaSocioAdAccount (più sopra),

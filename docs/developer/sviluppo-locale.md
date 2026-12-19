@@ -47,7 +47,7 @@ un Mac Intel è `/usr/local/opt/libpq/bin`.
    `authorizer/.env` e `frontend/.env.local`.
 
    In locale i [moduli opzionali](../readme/voucher-tesseramento-ricevute.md#moduli-opzionali) nascono **attivi**: lo script scrive
-   `ENABLE_MODULE_TESSERAMENTO` e `ENABLE_MODULE_RICEVUTE` in `backend/.env` e le corrispondenti
+   `ENABLE_MODULE_TESSERAMENTO`, `ENABLE_MODULE_RICEVUTE` ed `ENABLE_MODULE_CALENDARIO` in `backend/.env` e le corrispondenti
    `VITE_ENABLE_MODULE_*` in `frontend/.env.local`. Per provare l'applicazione senza un modulo, metti
    `false` in **entrambi** i file: se i due valori non coincidono, il frontend mostra una pagina che il
    backend rifiuta, o nasconde un modulo che invece risponde.

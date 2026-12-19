@@ -13,6 +13,7 @@
 
 import { query, withTransaction, type QueryFn } from '../db/client.js';
 import { NotFoundError, BadRequestError, ConflictError } from '../middleware/auth.js';
+import { eliminaSlotPassatiDellAttivita, slotFuturiDellAttivita } from './calendario/slot.service.js';
 
 export interface Attivita {
   id: string;
@@ -155,7 +156,20 @@ export async function deleteAttivita(id: string): Promise<void> {
     );
   }
 
-  await query(`DELETE FROM attivita WHERE id = :id`, { id });
+  // Calendario (spec 023, R18): un'attività in programma oggi o nei prossimi
+  // giorni non si elimina; gli slot passati vanno via con lei.
+  const futuri = await slotFuturiDellAttivita(id);
+  if (futuri > 0) {
+    throw new ConflictError(
+      `L'attività è in ${futuri} slot del calendario di oggi o dei prossimi giorni e non può essere eliminata. ` +
+      `Puoi disattivarla: sparirà dalle scelte ma gli slot restano.`
+    );
+  }
+
+  await withTransaction(async q => {
+    await eliminaSlotPassatiDellAttivita(id, q);
+    await q(`DELETE FROM attivita WHERE id = :id`, { id });
+  });
 }
 
 // ---------------------------------------------------------------

@@ -429,7 +429,7 @@ Problemi reali incontrati costruendo questi workflow, non ovvi in anticipo:
   prese da `envFrom` non si aggiornano in un container già avviato, e un deploy che cambia solo il
   ConfigMap lascia la spec del Deployment identica: nessun rollout, quindi il pod continua a girare con
   il valore vecchio, e il flag sembra ignorato. I flag dei moduli opzionali
-  (`ENABLE_MODULE_TESSERAMENTO`, `ENABLE_MODULE_RICEVUTE`) sono perciò scritti come `env:` nel
+  (`ENABLE_MODULE_TESSERAMENTO`, `ENABLE_MODULE_RICEVUTE`, `ENABLE_MODULE_CALENDARIO`) sono perciò scritti come `env:` nel
   Deployment: cambiarli cambia la spec e il rollout parte da solo. Corollario: lo stesso flag serve a
   due scope diversi (backend per rifiutare le API, frontend per non mostrare le pagine) e viene letto
   dalla **stessa** Variable dell'Environment in entrambi i workflow di deploy — un solo posto da

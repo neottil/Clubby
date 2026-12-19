@@ -37,6 +37,12 @@ spec:
               value: "${ENABLE_MODULE_TESSERAMENTO}"
             - name: ENABLE_MODULE_RICEVUTE
               value: "${ENABLE_MODULE_RICEVUTE}"
+            - name: ENABLE_MODULE_CALENDARIO
+              value: "${ENABLE_MODULE_CALENDARIO}"
+            # Fuso del club per il calendario (spec 023): "oggi" e le 9:00
+            # delle notifiche programmate. Vuoto = Europe/Rome.
+            - name: CLUB_TIMEZONE
+              value: "${CLUB_TIMEZONE}"
             # Logo stampato sulle ricevute: stessa Variable del frontend.
             - name: LOGO_FILE
               value: "${LOGO_FILE}"

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { createApiClient, DIMENSIONE_PAGINA, type Socio } from '../api/client';
 import { useElencoPaginato } from '../hooks/useElencoPaginato';
@@ -17,6 +17,9 @@ import { formattaTelefono } from '../utils/telefono';
 import { config } from '../config';
 import { ui } from '../styles/ui';
 import { messaggioErrore } from '../utils/errori';
+import { indirizzoValido } from '../utils/email';
+import Campo from '../components/Campo';
+import { useControlloForm, inviatoDaBottoneDiInvio } from '../hooks/useControlloForm';
 
 const emptyForm = { nome: '', cognome: '', email: '', telefono: '', note: '' };
 
@@ -27,6 +30,19 @@ const emptyForm = { nome: '', cognome: '', email: '', telefono: '', note: '' };
  */
 type CampoForm = keyof typeof emptyForm;
 const CAMPI: CampoForm[] = ['nome', 'cognome', 'email', 'telefono', 'note'];
+
+/**
+ * Etichetta e attributi di ogni campo (spec 022, R25 e R30): obbligatori nome
+ * e cognome; email e telefono con la tastiera adatta. Il telefono non propone
+ * dati personali: l'admin scrive il numero di un altro, e il browser gli
+ * proporrebbe il proprio (spec 021).
+ */
+const DEFINIZIONE: Record<Exclude<CampoForm, 'note'>, { etichetta: string; obbligatorio: boolean; attributi: React.InputHTMLAttributes<HTMLInputElement> }> = {
+  nome:     { etichetta: 'Nome', obbligatorio: true, attributi: { autoComplete: 'off', autoCapitalize: 'words', spellCheck: false } },
+  cognome:  { etichetta: 'Cognome', obbligatorio: true, attributi: { autoComplete: 'off', autoCapitalize: 'words', spellCheck: false } },
+  email:    { etichetta: 'Email', obbligatorio: false, attributi: { type: 'email', inputMode: 'email', autoComplete: 'off', spellCheck: false } },
+  telefono: { etichetta: 'Telefono', obbligatorio: false, attributi: { type: 'tel', inputMode: 'tel', autoComplete: 'off' } },
+};
 
 /** Campi il cui contenuto è un nominativo, da scrivere con le iniziali maiuscole. */
 const CAMPI_NOMINATIVO: CampoForm[] = ['nome', 'cognome'];
@@ -66,10 +82,27 @@ export default function SociPage() {
     setError,
   );
 
-  const openCreate = () => { setForm(emptyForm); setEditId(null); setShowForm(true); };
+  // Controllo dei campi all'invio (spec 022, R26–R27).
+  const controllo = useControlloForm<CampoForm>({
+    nome: form.nome.trim() ? null : 'Scrivi il nome.',
+    cognome: form.cognome.trim() ? null : 'Scrivi il cognome.',
+    email: !form.email.trim() || indirizzoValido(form.email.trim()) ? null
+      : "Scrivi un indirizzo email valido, come nome@esempio.it, o lascia vuoto.",
+    telefono: /\p{L}/u.test(form.telefono) ? 'Il telefono può contenere solo cifre, spazi e il + iniziale.' : null,
+    note: null,
+  });
+
+  const invia = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!inviatoDaBottoneDiInvio(e) || saving || !controllo.valido()) return;
+    void save();
+  };
+
+  const openCreate = () => { setForm(emptyForm); setEditId(null); controllo.azzera(); setShowForm(true); };
   const openEdit   = (s: Socio) => {
     setForm({ nome: s.nome, cognome: s.cognome, email: s.email ?? '', telefono: formattaTelefono(s.telefono), note: s.note ?? '' });
     setEditId(s.id);
+    controllo.azzera();
     setShowForm(true);
   };
 
@@ -124,7 +157,7 @@ export default function SociPage() {
   return (
     <div style={styles.page}>
       <div style={styles.header}>
-        <h2 style={styles.title}>Soci</h2>
+        <h1 style={styles.title}>Soci</h1>
         {user?.isAdmin && (
           <button style={styles.btn} onClick={openCreate}>+ Nuovo socio</button>
         )}
@@ -132,34 +165,41 @@ export default function SociPage() {
 
       {error && <Avviso tipo='errore' messaggio={error} onChiudi={() => setError('')} />}
 
+      <search>
       <input
+        type='search'
         style={styles.filterInput}
+        aria-label='Cerca soci'
+        autoCorrect='off' autoCapitalize='off' spellCheck={false}
         placeholder={tesseraVisibile
           ? 'Cerca per cognome, nome, email, telefono o n° tessera...'
           : anagraficaVisibile ? 'Cerca per cognome, nome, email o telefono...' : 'Cerca per cognome o nome...'}
         value={filter}
         onChange={e => setFilter(e.target.value)}
       />
+      </search>
 
       {showForm && (
-        <div style={styles.formCard}>
-          <h3 style={styles.formTitle}>{editId ? 'Modifica socio' : 'Nuovo socio'}</h3>
-          {CAMPI.map(campo => (
-            <div key={campo} style={styles.field}>
-              <label style={styles.label}>{campo.charAt(0).toUpperCase() + campo.slice(1)}</label>
-              {campo === 'note' ? (
+        <form noValidate onSubmit={invia} aria-labelledby='titolo-form-socio' style={styles.formCard}>
+          <h2 id='titolo-form-socio' style={styles.formTitle}>{editId ? 'Modifica socio' : 'Nuovo socio'}</h2>
+          {CAMPI.map(campo => campo === 'note' ? (
+            <Campo key={campo} controllo={controllo} nome={campo} etichetta='Note'>
+              {attributi => (
                 <textarea
+                  {...attributi}
                   style={styles.textarea}
                   value={form[campo]}
                   onChange={e => setForm({ ...form, [campo]: e.target.value })}
                 />
-              ) : (
+              )}
+            </Campo>
+          ) : (
+            <Campo key={campo} controllo={controllo} nome={campo} etichetta={DEFINIZIONE[campo].etichetta} obbligatorio={DEFINIZIONE[campo].obbligatorio}>
+              {attributi => (
                 <input
+                  {...DEFINIZIONE[campo].attributi}
+                  {...attributi}
                   style={styles.input}
-                  // Il telefono: tastiera numerica sul telefono, e niente
-                  // autocompletamento, perché l'admin scrive il numero di
-                  // un altro e il browser gli proporrebbe il proprio (spec 021).
-                  {...(campo === 'telefono' ? { type: 'tel', autoComplete: 'off' } : {})}
                   value={form[campo]}
                   onChange={e => setForm({
                     ...form,
@@ -167,7 +207,7 @@ export default function SociPage() {
                   })}
                 />
               )}
-            </div>
+            </Campo>
           ))}
           <div style={styles.formActions}>
             <BottoneIcona icona={X} etichetta='Annulla' onClick={() => setShowForm(false)} />
@@ -175,12 +215,12 @@ export default function SociPage() {
               icona={saving ? LoaderCircle : Check}
               variante='primario'
               etichetta={saving ? 'Salvataggio in corso' : 'Salva il socio'}
-              onClick={save}
+              invia
               disabled={saving}
               inCorso={saving}
             />
           </div>
-        </div>
+        </form>
       )}
 
       <TableScroll>
@@ -233,8 +273,5 @@ const styles: Record<string, React.CSSProperties> = {
   header: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24 },
   title: { margin: 0, fontSize: 22, fontWeight: 700 },
   formTitle: { margin: '0 0 16px', fontSize: 16, fontWeight: 700 },
-  filterInput: {
-    width: '100%', maxWidth: 360, padding: '8px 12px', borderRadius: 6, border: '1px solid #ddd',
-    fontSize: 14, boxSizing: 'border-box', marginBottom: 16, display: 'block',
-  },
+  filterInput: { ...ui.filterInput, width: '100%', maxWidth: 360, marginBottom: 16, display: 'block' },
 };
