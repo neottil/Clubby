@@ -12,8 +12,8 @@
  * invece nella prima, perché appartengono solo a quella.
  *
  * Tre voci e solo tre: ricariche dei voucher, quote di tesseramento e incontri
- * non coperti da voucher. Gli incontri pagati col voucher, le rettifiche e il
- * saldo importato non compaiono (il perché è in
+ * non coperti da voucher. Gli incontri e le quote pagati col voucher (spec
+ * 025), le rettifiche e il saldo importato non compaiono (il perché è in
  * service/documenti/voci.service.ts nel backend).
  *
  * Accanto, la ricevuta libera (spec 013): per chi non è socio, con intestatario
@@ -99,7 +99,7 @@ export default function RicevutePage() {
       <h1 style={styles.title}>Ricevute</h1>
       <p style={styles.hint}>
         Ricariche dei voucher, quote di tesseramento e incontri non coperti da voucher. Gli incontri
-        pagati con il voucher non compaiono: il loro valore è già nella ricarica che li copre.
+        e le quote pagati con il voucher non compaiono: il loro valore è già nella ricarica che li copre.
       </p>
       {error && <Avviso tipo='errore' messaggio={error} onChiudi={() => setError('')} />}
 

@@ -162,8 +162,8 @@ export const handler = async (
       // l'admin indica anche il valore (spec 013): la rotta è già solo sua.
       const { valore, importoPagato } = await calcolaRicarica(body.importo, body.valore);
 
-      // Whitelist esplicita: incontro_id è gestito solo internamente da
-      // incontri.service, non deve poter essere impostato da qui.
+      // Whitelist esplicita: incontro_id e tesseramento_id li gestiscono solo
+      // incontri.service e tesseramenti.service, non si impostano da qui.
       return created(await createMovimento(voucherId, {
         importo: valore,
         importo_pagato: importoPagato,

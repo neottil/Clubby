@@ -18,8 +18,9 @@ export interface Voucher {
 /**
  * Natura di un movimento (vedi la colonna in schema.sql):
  *   ricarica   credito acquistato dal socio (positivo), registrabile
- *   addebito   consumo del credito (negativo): l'incontro che lo ha generato,
- *              se c'è, sta in incontro_id. Non è registrabile, perché è già
+ *   addebito   consumo del credito (negativo): l'incontro o il tesseramento
+ *              che lo ha generato, se c'è, sta in incontro_id o in
+ *              tesseramento_id (spec 025). Non è registrabile, perché è già
  *              coperto dalla ricarica che lo paga.
  */
 export type TipoMovimento = 'ricarica' | 'addebito';
@@ -28,6 +29,8 @@ export interface MovimentoVoucher {
   id: string;
   voucher_id: string;
   incontro_id: string | null;
+  /** Il rinnovo che ha generato l'addebito (spec 025); null altrimenti. */
+  tesseramento_id: string | null;
   tipo: TipoMovimento;
   data_movimento: string;
   /** Valore del movimento sul voucher: è questo che muove il saldo. */
@@ -80,6 +83,8 @@ export interface CreateMovimentoInput {
   importo_pagato?: number | null;
   descrizione?: string;
   incontro_id?: string;
+  /** Solo da tesseramenti.service, mai dal client (spec 025). */
+  tesseramento_id?: string;
   /**
    * Omesso: un importo positivo è una ricarica, uno negativo un addebito.
    * Indicarlo serve a far rifiutare un importo del segno sbagliato invece di
@@ -369,6 +374,21 @@ export async function getUltimaRicarica(voucherId: string): Promise<UltimaRicari
 }
 
 /**
+ * Il movimento generato da un rinnovo del tesseramento (al più uno, garantito
+ * dall'indice unico su tesseramento_id). Spec 025.
+ */
+export async function getMovimentoByTesseramentoId(
+  tesseramentoId: string,
+  q: QueryFn = query
+): Promise<MovimentoVoucher | null> {
+  const result = await q(
+    `SELECT * FROM movimento_voucher WHERE tesseramento_id = :tesseramentoId`,
+    { tesseramentoId }
+  );
+  return result.rows.length > 0 ? toMovimento(result.rows[0]) : null;
+}
+
+/**
  * Cerca il movimento generato automaticamente da un incontro (al più uno,
  * garantito dall'indice unico su incontro_id).
  */
@@ -437,8 +457,8 @@ export async function createMovimento(
     // CAST(... AS DATE) e non "::date": il convertitore di parametri con nome
     // (db/client.ts) sostituisce ogni ":parola", quindi interpreterebbe
     // "::date" come un secondo parametro chiamato "date".
-    `INSERT INTO movimento_voucher (voucher_id, tipo, importo, importo_pagato, descrizione, incontro_id, data_movimento)
-     VALUES (:voucherId, :tipo, :importo, :importoPagato, :descrizione, :incontroId, COALESCE(CAST(:dataMovimento AS DATE), CURRENT_DATE))
+    `INSERT INTO movimento_voucher (voucher_id, tipo, importo, importo_pagato, descrizione, incontro_id, tesseramento_id, data_movimento)
+     VALUES (:voucherId, :tipo, :importo, :importoPagato, :descrizione, :incontroId, :tesseramentoId, COALESCE(CAST(:dataMovimento AS DATE), CURRENT_DATE))
      RETURNING *`,
     {
       voucherId,
@@ -452,6 +472,7 @@ export async function createMovimento(
           : null,
       descrizione: input.descrizione ?? null,
       incontroId: input.incontro_id ?? null,
+      tesseramentoId: input.tesseramento_id ?? null,
       dataMovimento: input.data_movimento ?? null,
     }
   );

@@ -9,9 +9,11 @@
  * Il backend applica comunque il confine — `GET /api/tesseramenti/{socioId}`
  * confronta il parametro con la scheda socio di chi chiama.
  *
- * La quota di un rinnovo non tocca il voucher: si incassa a parte e compare
- * fra le voci della pagina Ricevute. Quella proposta si configura nella pagina
- * Impostazioni.
+ * La quota di un rinnovo si paga come un incontro (spec 025): se il socio ha
+ * un voucher si scala da lì, anche sotto zero dopo una conferma; altrimenti
+ * compare fra le voci della pagina Ricevute. Quella proposta si configura
+ * nella pagina Impostazioni. L'ultimo rinnovo si modifica o si elimina finché
+ * il backend lo dice `modificabile`.
  */
 
 import { useEffect, useState, type FormEvent } from 'react';
@@ -30,11 +32,13 @@ import Etichetta from '../components/Etichetta';
 import IntestazioneOrdinabile from '../components/IntestazioneOrdinabile';
 import ApriRicevuta from '../components/ApriRicevuta';
 import BottoneIcona from '../components/BottoneIcona';
-import { Check, History, IdCard, Pencil, Plus, X } from 'lucide-react';
+import { Check, History, IdCard, Pencil, Plus, SquarePen, Trash2, X } from 'lucide-react';
 import { euro, dataIso, dataItaliana, oggiIso, importoInCampo, leggiImporto } from '../utils/formato';
 import Campo from '../components/Campo';
 import { useControlloForm, inviatoDaBottoneDiInvio } from '../hooks/useControlloForm';
 import Modal from '../components/Modal';
+import Conferma from '../components/Conferma';
+import { useConferma } from '../hooks/useConferma';
 import { config } from '../config';
 import { ui } from '../styles/ui';
 import { messaggioErrore } from '../utils/errori';
@@ -149,12 +153,7 @@ function MioTesseramento() {
                       <td style={styles.td}>{euro(t.importo)}</td>
                       {config.moduli.ricevute && (
                         <td style={{ ...styles.td, whiteSpace: 'nowrap' }}>
-                          <ApriRicevuta
-                            api={api}
-                            documentoId={t.documento_id ?? null}
-                            anno={t.documento_anno ?? null}
-                            numero={t.documento_numero ?? null}
-                          />
+                          <CellaRicevuta api={api} t={t} />
                         </td>
                       )}
                     </tr>
@@ -183,8 +182,19 @@ function TesseramentiAdmin() {
   const [filtro, setFiltro]         = useState('');
   const [filtroStato, setFiltroStato] = useState<Stato | ''>('');
 
-  // Rinnovo in corso: la riga e i valori del form.
-  const [rinnovo, setRinnovo] = useState<{ riga: Riga; data_rinnovo: string; scadenza: string; importo: string; numero_tessera: string } | null>(null);
+  // Rinnovo in corso, nuovo o in modifica (modificaId): la riga e i valori del
+  // form. scadenzaPrecedente è quella che la nuova deve superare: per un
+  // rinnovo nuovo la scadenza attuale, per una modifica quella del rinnovo
+  // prima. voucher è dove andrà la quota (undefined mentre si carica), che la
+  // modale dice prima di salvare (spec 025, R14).
+  const [rinnovo, setRinnovo] = useState<{
+    riga: Riga; data_rinnovo: string; scadenza: string; importo: string; numero_tessera: string;
+    scadenzaPrecedente: string;
+    modifica?: { id: string; dal_voucher: boolean; importo: number };
+  } | null>(null);
+  const [voucherRinnovo, setVoucherRinnovo] = useState<{ saldo: number } | null | undefined>(undefined);
+  // Conferma del voucher in negativo e dell'eliminazione (spec 025, R15, R12).
+  const conferma = useConferma();
   const [erroreRinnovo, setErroreRinnovo] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -228,25 +238,73 @@ function TesseramentiAdmin() {
     // il socio riceve una tessera nuova, con un numero nuovo.
     setRinnovo({
       riga, data_rinnovo: oggi, scadenza: aggiungiAnno(base), importo: importoInCampo(quota),
-      numero_tessera: '',
+      numero_tessera: '', scadenzaPrecedente: riga.scadenza,
     });
+    caricaVoucher(riga.socio_id);
   };
+
+  /** Il saldo del voucher del socio, o null se non ne ha uno. */
+  const caricaVoucher = (socioId: string) => {
+    setVoucherRinnovo(undefined);
+    api.getVouchers(socioId)
+      .then(v => setVoucherRinnovo(v[0] ? { saldo: Number(v[0].saldo_residuo) } : null))
+      .catch(e => setErroreRinnovo(messaggioErrore(e)));
+  };
+
+  /**
+   * Modifica dell'ultimo rinnovo, dallo Storico (spec 025, R8): la modale del
+   * rinnovo con i valori della riga. La scadenza da superare è quella del
+   * rinnovo precedente, il secondo dello storico.
+   */
+  const apriModifica = (riga: Riga, t: Tesseramento, precedente: Tesseramento | undefined) => {
+    setErroreRinnovo('');
+    controlloRinnovo.azzera();
+    setRinnovo({
+      riga, data_rinnovo: dataIso(t.data_rinnovo), scadenza: dataIso(t.scadenza),
+      importo: importoInCampo(Number(t.importo)), numero_tessera: t.numero_tessera ?? '',
+      scadenzaPrecedente: precedente ? dataIso(precedente.scadenza) : '',
+      modifica: { id: t.id, dal_voucher: t.dal_voucher, importo: Number(t.importo) },
+    });
+    if (t.dal_voucher) caricaVoucher(riga.socio_id);
+    else setVoucherRinnovo(null);
+  };
+
+  /**
+   * Il saldo prima e dopo questo rinnovo, se la quota passa dal voucher; null
+   * se va in Ricevute. In modifica il saldo attuale comprende già la quota
+   * vecchia, che torna indietro.
+   */
+  const saldoRinnovo = (() => {
+    if (!rinnovo || !voucherRinnovo) return null;
+    if (rinnovo.modifica && !rinnovo.modifica.dal_voucher) return null;
+    const nuova = leggiImporto(rinnovo.importo) ?? 0;
+    const vecchia = rinnovo.modifica?.importo ?? 0;
+    return { prima: voucherRinnovo.saldo, dopo: voucherRinnovo.saldo + vecchia - nuova, quota: nuova };
+  })();
 
   const confermaRinnovo = async () => {
     if (!rinnovo) return;
     setErroreRinnovo('');
     setSaving(true);
     try {
-      await api.rinnovaTesseramento({
-        socio_id: rinnovo.riga.socio_id,
+      const valori = {
         data_rinnovo: rinnovo.data_rinnovo,
         scadenza: rinnovo.scadenza,
         importo: leggiImporto(rinnovo.importo) ?? 0,
         numero_tessera: rinnovo.numero_tessera.trim(),
-      });
-      setSuccessMsg(rinnovo.riga.stato === 'mai'
-        ? `${rinnovo.riga.socioNome} tesserato fino al ${rinnovo.scadenza}`
-        : `Tesseramento di ${rinnovo.riga.socioNome} rinnovato fino al ${rinnovo.scadenza}`);
+      };
+      if (rinnovo.modifica) {
+        await api.modificaTesseramento(rinnovo.modifica.id, valori);
+        setSuccessMsg(`Rinnovo di ${rinnovo.riga.socioNome} modificato`);
+        // Lo storico aperto sotto la modale si rilegge: date, quota e
+        // modificabile vengono dal backend.
+        void apriStorico(rinnovo.riga);
+      } else {
+        await api.rinnovaTesseramento({ socio_id: rinnovo.riga.socio_id, ...valori });
+        setSuccessMsg(rinnovo.riga.stato === 'mai'
+          ? `${rinnovo.riga.socioNome} tesserato fino al ${rinnovo.scadenza}`
+          : `Tesseramento di ${rinnovo.riga.socioNome} rinnovato fino al ${rinnovo.scadenza}`);
+      }
       setRinnovo(null);
       elenco.ricarica();
     } catch (e) {
@@ -269,6 +327,29 @@ function TesseramentiAdmin() {
       setError(messaggioErrore(e));
     }
   };
+
+  const chiediEliminazione = (riga: Riga, t: Tesseramento) => conferma.chiedi({
+    titolo: 'Elimina rinnovo',
+    testo: [
+      <>Eliminare il rinnovo di <strong>{riga.socioNome}</strong> del {dataIso(t.data_rinnovo)}? Non si può annullare.</>,
+      t.dal_voucher && Number(t.importo) > 0
+        ? <>La quota di {euro(t.importo)} torna sul voucher del socio.</>
+        : config.moduli.ricevute ? 'La quota esce dalle voci da registrare in Ricevute.' : 'La quota non risulterà più incassata.',
+    ],
+    etichetta: 'Elimina',
+    esegui: async () => {
+      try {
+        await api.eliminaTesseramento(t.id);
+        setSuccessMsg(`Rinnovo di ${riga.socioNome} eliminato`);
+        elenco.ricarica();
+        const rinnovi = await api.getStoricoTesseramenti(riga.socio_id);
+        if (rinnovi.length === 0) setStorico(null);
+        else setStorico(s => (s?.riga.socio_id === riga.socio_id ? { riga, rinnovi } : s));
+      } catch (e) {
+        setErroreCorrezione(messaggioErrore(e));
+      }
+    },
+  });
 
   const confermaCorrezione = async () => {
     if (!correzione || !storico) return;
@@ -293,7 +374,7 @@ function TesseramentiAdmin() {
   // Controllo dei campi all'invio (spec 022, R26–R27): il bottone di
   // conferma non si spegne più per un campo mancante (R29).
   const minScadenza = rinnovo
-    ? (rinnovo.riga.scadenza && rinnovo.riga.scadenza > rinnovo.data_rinnovo ? rinnovo.riga.scadenza : rinnovo.data_rinnovo)
+    ? (rinnovo.scadenzaPrecedente && rinnovo.scadenzaPrecedente > rinnovo.data_rinnovo ? rinnovo.scadenzaPrecedente : rinnovo.data_rinnovo)
     : '';
   const controlloRinnovo = useControlloForm({
     numero: rinnovo && rinnovo.numero_tessera.trim() === '' ? 'Scrivi il numero stampato sulla tessera.' : null,
@@ -312,6 +393,22 @@ function TesseramentiAdmin() {
   const inviaRinnovo = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!inviatoDaBottoneDiInvio(e) || saving || !controlloRinnovo.valido()) return;
+    // Voucher che resterebbe o finirebbe sotto zero: stessa conferma degli
+    // incontri (spec 010, spec 025 R15). Non blocca.
+    if (saldoRinnovo && saldoRinnovo.quota > 0 && saldoRinnovo.dopo < 0) {
+      conferma.chiedi({
+        titolo: 'Voucher in negativo',
+        testo: [
+          <>Il socio ha un voucher con saldo residuo di <strong>{euro(saldoRinnovo.prima)}</strong>.</>,
+          <>Questa quota ({euro(saldoRinnovo.quota)}) porterà il saldo a <strong>{euro(saldoRinnovo.dopo)}</strong>.</>,
+          rinnovo?.modifica ? 'Vuoi salvare comunque la modifica?' : 'Vuoi registrare comunque il rinnovo?',
+        ],
+        etichetta: 'Registra comunque',
+        variante: 'primario',
+        esegui: () => confermaRinnovo(),
+      });
+      return;
+    }
     void confermaRinnovo();
   };
 
@@ -331,7 +428,8 @@ function TesseramentiAdmin() {
       <h1 style={styles.title}>Tesseramenti</h1>
       <p style={styles.hint}>
         Scadenza del tesseramento di ogni socio. Il rinnovo registra la quota, proposta dal valore
-        configurato nella pagina Impostazioni ({euro(quota)}): non tocca il voucher{config.moduli.ricevute && ' e compare fra le voci in Ricevute'}.
+        configurato nella pagina Impostazioni ({euro(quota)}): come un incontro, si scala dal voucher
+        se il socio ne ha uno{config.moduli.ricevute ? ', altrimenti compare fra le voci in Ricevute' : ''}.
       </p>
       {error && <Avviso tipo='errore' messaggio={error} onChiudi={() => setError('')} />}
       {successMsg && <Avviso tipo='successo' messaggio={successMsg} onChiudi={() => setSuccessMsg('')} />}
@@ -409,22 +507,26 @@ function TesseramentiAdmin() {
 
       {rinnovo && (
         <Modal
-          title={`${rinnovo.riga.stato === 'mai' ? 'Nuovo tesseramento' : 'Rinnova tesseramento'} - ${rinnovo.riga.socioNome}`}
+          title={`${rinnovo.modifica ? 'Modifica rinnovo' : rinnovo.riga.stato === 'mai' ? 'Nuovo tesseramento' : 'Rinnova tesseramento'} - ${rinnovo.riga.socioNome}`}
           onClose={() => setRinnovo(null)}
           onSubmit={inviaRinnovo}
           footer={
             <>
               <BottoneIcona icona={X} etichetta='Annulla' onClick={() => setRinnovo(null)} />
               <button type='submit' style={{ ...styles.btn, ...(saving ? styles.btnDisabilitato : {}) }} disabled={saving}>
-                {saving ? 'Salvataggio...' : rinnovo.riga.stato === 'mai' ? 'Conferma tesseramento' : 'Conferma rinnovo'}
+                {saving ? 'Salvataggio...' : rinnovo.modifica ? 'Salva modifica' : rinnovo.riga.stato === 'mai' ? 'Conferma tesseramento' : 'Conferma rinnovo'}
               </button>
             </>
           }
         >
           <p style={styles.modalInfo}>
-            {rinnovo.riga.scadenza
-              ? <>Scadenza attuale: <strong>{rinnovo.riga.scadenza}</strong></>
-              : 'Primo tesseramento del socio.'}
+            {rinnovo.modifica
+              ? (rinnovo.scadenzaPrecedente
+                ? <>Scadenza del rinnovo precedente: <strong>{rinnovo.scadenzaPrecedente}</strong></>
+                : 'È il primo tesseramento del socio.')
+              : rinnovo.riga.scadenza
+                ? <>Scadenza attuale: <strong>{rinnovo.riga.scadenza}</strong></>
+                : 'Primo tesseramento del socio.'}
           </p>
           {erroreRinnovo && <Avviso tipo='errore' messaggio={erroreRinnovo} onChiudi={() => setErroreRinnovo('')} />}
           <Campo
@@ -455,7 +557,7 @@ function TesseramentiAdmin() {
           </Campo>
           <Campo
             controllo={controlloRinnovo} nome='quota' etichetta='Quota (€)' obbligatorio
-            sotto={<p style={styles.hintCampo}>{config.moduli.ricevute && 'Compare fra le voci in Ricevute. '}Non viene scalata dal voucher.</p>}
+            sotto={<p style={styles.hintCampo}>{dovaVaLaQuota()}</p>}
           >
             {attributi => (
               <input {...attributi} type='text' inputMode='decimal' autoComplete='off' style={styles.input} value={rinnovo.importo}
@@ -468,6 +570,9 @@ function TesseramentiAdmin() {
       {storico && (
         <Modal
           title={`Storico tesseramento - ${storico.riga.socioNome}`}
+          // Sei colonne con Ricevuta e Azioni (spec 025): nei 360 px di default
+          // la tabella scorrerebbe di lato già su un computer.
+          width={640}
           onClose={() => setStorico(null)}
           conChiudi
         >
@@ -481,6 +586,7 @@ function TesseramentiAdmin() {
                   <tr>
                     {['Rinnovo', 'Scadenza', 'Tessera', 'Quota'].map(h => <th key={h} style={styles.th}>{h}</th>)}
                     {config.moduli.ricevute && <th style={styles.th}>Ricevuta</th>}
+                    <th style={styles.th}>Azioni</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -531,14 +637,21 @@ function TesseramentiAdmin() {
                       <td style={styles.td}>{euro(t.importo)}</td>
                       {config.moduli.ricevute && (
                         <td style={{ ...styles.td, whiteSpace: 'nowrap' }}>
-                          <ApriRicevuta
-                            api={api}
-                            documentoId={t.documento_id ?? null}
-                            anno={t.documento_anno ?? null}
-                            numero={t.documento_numero ?? null}
-                          />
+                          <CellaRicevuta api={api} t={t} />
                         </td>
                       )}
+                      <td style={{ ...styles.td, whiteSpace: 'nowrap' }}>
+                        {/* Solo sull'ultimo rinnovo, in un anno aperto e senza
+                            ricevuta: lo decide il backend (spec 025, R18). */}
+                        {t.modificabile && (
+                          <>
+                            <BottoneIcona icona={SquarePen} etichetta='Modifica il rinnovo'
+                              onClick={() => apriModifica(storico.riga, t, storico.rinnovi?.[i + 1])} />
+                            <BottoneIcona icona={Trash2} etichetta='Elimina il rinnovo' variante='pericolo'
+                              onClick={() => chiediEliminazione(storico.riga, t)} />
+                          </>
+                        )}
+                      </td>
                     </tr>
                     );
                   })}
@@ -548,7 +661,41 @@ function TesseramentiAdmin() {
           )}
         </Modal>
       )}
+      <Conferma stato={conferma} />
     </div>
+  );
+
+  /** Dove andrà la quota, sotto il campo (spec 025, R14). */
+  function dovaVaLaQuota(): string {
+    if (!rinnovo) return '';
+    if (rinnovo.modifica && !rinnovo.modifica.dal_voucher) {
+      return config.moduli.ricevute ? 'Pagata a parte: è fra le voci in Ricevute.' : 'Pagata a parte, non dal voucher.';
+    }
+    if (voucherRinnovo === undefined) return 'Controllo del voucher...';
+    if (saldoRinnovo) {
+      return saldoRinnovo.quota > 0
+        ? `Scalata dal voucher: saldo da ${euro(saldoRinnovo.prima)} a ${euro(saldoRinnovo.dopo)}.`
+        : 'Il socio ha un voucher: con quota 0 non si scala niente.';
+    }
+    return config.moduli.ricevute
+      ? 'Il socio non ha un voucher: la quota va fra le voci in Ricevute.'
+      : 'Il socio non ha un voucher: la quota si incassa a parte.';
+  }
+}
+
+/**
+ * La ricevuta di un rinnovo, o "Dal voucher" se la quota è stata scalata da lì
+ * e una ricevuta non c'è perché l'ha già avuta la ricarica (spec 025, R16).
+ */
+function CellaRicevuta({ api, t }: { api: ReturnType<typeof createApiClient>; t: Tesseramento }) {
+  if (t.dal_voucher) return <span style={styles.dalVoucher}>Dal voucher</span>;
+  return (
+    <ApriRicevuta
+      api={api}
+      documentoId={t.documento_id ?? null}
+      anno={t.documento_anno ?? null}
+      numero={t.documento_numero ?? null}
+    />
   );
 }
 
@@ -563,4 +710,5 @@ const styles: Record<string, React.CSSProperties> = {
   inputTessera: { ...ui.input, width: 110, padding: '6px 10px', marginRight: 4 },
   modalInfo: { fontSize: 14, color: '#444', margin: '0 0 16px' },
   input: { ...ui.input, minHeight: 40 },
+  dalVoucher: { fontSize: 13, color: '#555' },
 };

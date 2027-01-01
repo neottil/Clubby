@@ -51,6 +51,9 @@ export function rotteTesseramento(socioId: string): Richiesta[] {
     ['POST', '/api/tesseramenti', { socio_id: socioId, scadenza: '2099-12-31', numero_tessera: 'N_test_1' }],
     ['GET', `/api/tesseramenti/${socioId}`],
     ['PATCH', `/api/tesseramenti/rinnovi/${NESSUNO}`, { numero_tessera: 'N_test_2' }],
+    // Spec 025: modifica di date e quota ed eliminazione dell'ultimo rinnovo.
+    ['PATCH', `/api/tesseramenti/rinnovi/${NESSUNO}`, { importo: 10 }],
+    ['DELETE', `/api/tesseramenti/rinnovi/${NESSUNO}`],
   ];
 }
 

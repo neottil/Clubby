@@ -138,11 +138,11 @@ describe('Ricevute e tesseramenti', () => {
       assert.equal(Number(t.importo), 35);
     });
 
-    it('il rinnovo non tocca il voucher', async () => {
+    it('il rinnovo si scala dal voucher, come un incontro (spec 025)', async () => {
       const admin = await creaAdmin();
       const socio = await creaSocio(admin, 'socio1', { ricarica: 60 });
       await rinnovato(admin, { socio_id: socio.id, data_rinnovo: giorniFa(0), scadenza: giorniFa(-365), importo: 45 });
-      assert.equal(await saldo(admin, socio.id), 60);
+      assert.equal(await saldo(admin, socio.id), 15);
     });
 
     it('la nuova scadenza deve seguire quella attuale (400)', async () => {

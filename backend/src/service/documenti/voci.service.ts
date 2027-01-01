@@ -4,12 +4,13 @@
  * Tre fonti, e solo queste:
  *   ricarica      quanto il socio ha PAGATO per una ricarica del voucher, che
  *                 può essere meno del credito ricevuto (vedi util/ricariche.ts)
- *   tesseramento  quota di un rinnovo
+ *   tesseramento  quota di un rinnovo non pagato dal voucher (spec 025)
  *   incontro      incontro non coperto da un voucher, quindi pagato a parte
  *
  * Restano fuori, di proposito:
  *   - gli addebiti su un voucher: il loro valore è già stato incassato con la
- *     ricarica che li copre, e contarli di nuovo lo raddoppierebbe;
+ *     ricarica che li copre, e contarli di nuovo lo raddoppierebbe. Vale per
+ *     gli incontri coperti dal voucher e per i rinnovi `dal_voucher`;
  *   - il saldo iniziale importato di un voucher, che non è un incasso ma la
  *     configurazione iniziale del sistema;
  *   - il valore extra accreditato su una ricarica: è uno sconto concesso al
@@ -173,6 +174,10 @@ export async function listVoci(
               'Tesseramento fino al ' || to_char(t.scadenza, 'DD/MM/YYYY'),
               t.importo, t.created_at
        FROM tesseramento t
+       -- Pagato dal voucher: è già nella ricarica che lo copre (spec 025).
+       -- dal_voucher e non "esiste un movimento", come per gli incontri: un
+       -- rinnovo a quota 0 dal voucher non ha movimento e non è una voce.
+       WHERE NOT t.dal_voucher
        UNION ALL
        SELECT i.id, 'incontro', i.data_incontro, i.socio_id,
               'Incontro: ' || a.nome,

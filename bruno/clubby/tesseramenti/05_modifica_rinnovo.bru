@@ -1,0 +1,39 @@
+meta {
+  name: Modifica l'ultimo rinnovo
+  type: http
+  seq: 5
+}
+
+patch {
+  url: {{base_url}}/api/tesseramenti/rinnovi/{{tesseramento_id}}
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token_admin}}
+}
+
+body:json {
+  {
+    "data_rinnovo": "2026-12-01",
+    "scadenza": "2027-11-30",
+    "importo": 25,
+    "numero_tessera": "CL-0001"
+  }
+}
+
+docs {
+  Solo admin (spec 025). L'id è quello del TESSERAMENTO (dallo storico).
+
+  Solo sul rinnovo più recente del socio, con l'anno aperto (data attuale e
+  nuova) e senza ricevuta emessa: altrimenti 409. Nello storico questi rinnovi
+  hanno "modificabile": true.
+
+  La scadenza deve seguire la data del rinnovo e la scadenza del rinnovo
+  precedente (400). Se la quota era stata scalata dal voucher ("dal_voucher":
+  true), l'addebito segue in importo, data e descrizione, e con lui il saldo;
+  quota 0 elimina l'addebito.
+
+  Con il solo numero_tessera vale invece la correzione del numero (04).
+}

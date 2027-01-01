@@ -15,7 +15,7 @@ import {
   ForbiddenError,
   NotFoundError,
 } from '../middleware/auth.js';
-import { ok, created, errorResponse } from '../middleware/response.js';
+import { ok, created, noContent, errorResponse } from '../middleware/response.js';
 import { corpoJson } from '../util/corpo.js';
 import { intParam, paginazioneRichiesta } from '../util/paginazione.js';
 import {
@@ -24,6 +24,8 @@ import {
   storicoTesseramenti,
   rinnovaTesseramento,
   correggiNumeroTessera,
+  modificaTesseramento,
+  eliminaTesseramento,
 } from '../service/tesseramenti.service.js';
 import { getSocioByViewerId } from '../service/soci.service.js';
 import { moduloAttivo } from '../util/moduli.js';
@@ -75,15 +77,31 @@ export const handler = async (
     }
 
     // -----------------------------------------------------------
-    // PATCH /api/tesseramenti/rinnovi/{id}   Body: { numero_tessera }
+    // PATCH /api/tesseramenti/rinnovi/{id}
+    //   Body: { numero_tessera?, data_rinnovo?, scadenza?, importo? }
     //
-    // Solo il numero di tessera, e solo sul tesseramento in corso. PATCH e
-    // non PUT: è una modifica parziale, non la sostituzione del tesseramento.
+    // Il solo numero di tessera si corregge sul tesseramento in corso (spec
+    // 007). Date e quota, con o senza il numero, solo sul rinnovo più recente,
+    // in un anno aperto e senza ricevuta (spec 025). PATCH e non PUT: è una
+    // modifica parziale, non la sostituzione del tesseramento.
+    //
+    // DELETE /api/tesseramenti/rinnovi/{id} — stesse condizioni (spec 025).
     // -----------------------------------------------------------
     if (rinnovoId) {
+      if (method === 'DELETE') {
+        await eliminaTesseramento(rinnovoId);
+        return noContent();
+      }
       if (method !== 'PATCH') return errorResponse(new NotFoundError('Route non trovata'));
       const body = corpoJson(event);
-      return ok(await correggiNumeroTessera(rinnovoId, body.numero_tessera));
+      const altriCampi = ['data_rinnovo', 'scadenza', 'importo'].some(c => body[c] !== undefined);
+      if (!altriCampi) return ok(await correggiNumeroTessera(rinnovoId, body.numero_tessera));
+      return ok(await modificaTesseramento(rinnovoId, {
+        data_rinnovo: body.data_rinnovo,
+        scadenza: body.scadenza,
+        importo: body.importo,
+        numero_tessera: body.numero_tessera,
+      }));
     }
 
     // -----------------------------------------------------------
