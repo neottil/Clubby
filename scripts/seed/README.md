@@ -160,6 +160,12 @@ chiedesse, che nello storico compare con il trattino. I mai tesserati non hanno
 numero, e nella card La tua tessera della pagina Voucher compaiono come "Mai
 tesserato".
 
+I rinnovi del seed sono scritti sul database come quelli registrati prima della
+spec 025: pagati a parte (`dal_voucher` false), quindi voci in Ricevute anche per
+chi ha un voucher, e i saldi dei voucher non li contano. Per vedere la quota
+scalata dal voucher si registra un rinnovo nuovo dalla pagina Tesseramenti, per
+esempio a Moretti; per una voce in Ricevute, il primo tesseramento di Vitali.
+
 ### Storico per anno (spec 015)
 
 Gli altri passi datano "N giorni fa", quindi quasi tutto sta nell'anno in corso.

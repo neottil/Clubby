@@ -1,0 +1,23 @@
+meta {
+  name: Elimina l'ultimo rinnovo
+  type: http
+  seq: 6
+}
+
+delete {
+  url: {{base_url}}/api/tesseramenti/rinnovi/{{tesseramento_id}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token_admin}}
+}
+
+docs {
+  Solo admin (spec 025). Stesse condizioni della modifica (05): il rinnovo più
+  recente del socio, in un anno aperto, senza ricevuta emessa; altrimenti 409.
+
+  Risponde 204. L'addebito sul voucher, se la quota era stata scalata da lì, si
+  elimina insieme e il saldo torna com'era.
+}

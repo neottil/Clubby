@@ -277,9 +277,9 @@ Backend (`/api`, tutte autenticate con `Authorization: Bearer <jwt>`, tranne `/a
 | `/api/voucher/:id/ultima-ricarica` | GET | Data e importo dell'ultima ricarica (204 se nessuna) |
 | `/api/ricarica-tagli` | GET/POST | Tagli di ricarica preconfigurati (admin) |
 | `/api/ricarica-tagli/:id` | DELETE | Elimina un taglio |
-| `/api/tesseramenti` | GET/POST | *(modulo tesseramento)* |
-| `/api/tesseramenti/:socioId` | GET | Storico dei rinnovi, con numero di tessera e stato: admin **o il socio stesso** *(modulo tesseramento)* |
-| `/api/tesseramenti/rinnovi/:id` | PATCH | Corregge il numero di tessera del tesseramento in corso (admin) *(modulo tesseramento)* |
+| `/api/tesseramenti` | GET/POST | Situazione / rinnovo; con un voucher la quota si scala da lì, come un incontro (spec 025) *(modulo tesseramento)* |
+| `/api/tesseramenti/:socioId` | GET | Storico dei rinnovi, con numero di tessera, stato, `dal_voucher` e `modificabile`: admin **o il socio stesso** *(modulo tesseramento)* |
+| `/api/tesseramenti/rinnovi/:id` | PATCH/DELETE | Solo `numero_tessera`: lo corregge sul tesseramento in corso. Con date o quota, e per eliminare: solo il rinnovo più recente, con l'anno aperto e senza ricevuta; l'addebito sul voucher (e il saldo) segue (admin) *(modulo tesseramento)* |
 | `/api/documenti/voci` | GET | Voci ancora da documentare *(modulo ricevute)* |
 | `/api/documenti/anteprima` | POST | Anteprima della ricevuta, di un socio o libera, senza scrivere; `invio: { possibile, indirizzo, email }` dice se offrire Crea e invia e se chiedere l'indirizzo, senza il canale *(modulo ricevute)* |
 | `/api/documenti` | GET/POST | Ricevute emesse / emissione, di un socio (`socio_id` + `voci`) o libera (`intestatario` + `righe`) *(modulo ricevute)* |

@@ -1,14 +1,23 @@
 /**
  * Tesseramento al club: rinnovi con la loro scadenza e la quota pagata.
  *
- * La quota non passa dal voucher: è un importo incassato a parte, e compare
- * solo fra le voci registrabili (vedi documenti/voci.service.ts).
+ * La quota si paga come un incontro (spec 025): se il socio ha un voucher si
+ * scala dal credito con un addebito collegato al rinnovo, e non è una voce da
+ * registrare perché la ricevuta l'ha già avuta la ricarica; senza voucher resta
+ * una voce registrabile (vedi documenti/voci.service.ts). Quale delle due lo
+ * dice `dal_voucher`, fissato al rinnovo.
  */
 
 import { query, withTransaction, type QueryFn } from '../db/client.js';
 import { BadRequestError, ConflictError, NotFoundError } from '../middleware/auth.js';
 import { getSocioById } from './soci.service.js';
-import { annoAperto } from './anni.service.js';
+import { annoAperto, anniAperti } from './anni.service.js';
+import { voceGiaEmessa } from './documenti/voci.service.js';
+import {
+  getVoucherBySocioId,
+  createMovimento,
+  getMovimentoByTesseramentoId,
+} from './vouchers.service.js';
 import { leggiImpostazioni } from './impostazioni.service.js';
 import { dataValida } from '../util/date.js';
 import { limiteEOffset, direzione } from '../util/paginazione.js';
@@ -22,9 +31,24 @@ export interface Tesseramento {
   importo: number;
   /** null sui tesseramenti registrati prima che il numero si chiedesse. */
   numero_tessera: string | null;
+  /**
+   * Se la quota è stata scalata dal voucher (spec 025). Fissato al rinnovo:
+   * un voucher creato dopo non lo cambia. Un rinnovo dal voucher non è mai una
+   * voce da registrare.
+   */
+  dal_voucher: boolean;
   created_at: string;
   /** Stato della riga rispetto a oggi; presente solo nello storico. */
   stato?: StatoTesseramento;
+  /**
+   * Se l'admin può modificare o eliminare questo rinnovo: è il più recente
+   * del socio, il suo anno è aperto e non è in una ricevuta emessa (spec 025,
+   * R8). Solo nello storico. Lo calcola il backend perché a modulo ricevute
+   * spento il frontend non vede le ricevute, che contano lo stesso.
+   */
+  modificabile?: boolean;
+  /** L'addebito sul voucher, nella risposta di un rinnovo che lo ha creato. */
+  movimento_id?: string | null;
   /**
    * La ricevuta che comprende questa quota, quando ce n'è una. Presenti solo
    * nello storico di un socio e a modulo ricevute attivo.
@@ -56,6 +80,14 @@ export interface RinnovoInput {
   /** Omesso = quota configurata nelle impostazioni. */
   importo?: number;
   /** Il numero stampato sulla tessera: obbligatorio. */
+  numero_tessera?: unknown;
+}
+
+/** I campi di un rinnovo che l'admin può correggere (spec 025, R8). */
+export interface ModificaTesseramentoInput {
+  data_rinnovo?: unknown;
+  scadenza?: unknown;
+  importo?: unknown;
   numero_tessera?: unknown;
 }
 
@@ -249,16 +281,32 @@ export async function storicoTesseramenti(
   // il chiamante): a modulo spento i campi non devono comparire affatto.
   // L'indice unico su (tipo, riferimento_id) garantisce al più una riga per
   // rinnovo, quindi la giuntura non duplica lo storico.
+  //
+  // `modificabile` guarda la ricevuta anche a modulo spento: una ricevuta
+  // emessa quando il modulo era acceso blocca la modifica lo stesso. La
+  // giuntura per calcolarlo è quindi sempre presente; in uscita compaiono i
+  // campi del documento solo se richiesti. Stessa regola di
+  // verificaModificabile, che è il controllo vero sulla scrittura.
   const result = await query(
-    `SELECT t.*, ${statoSql('t.scadenza')} AS stato${conDocumento ? ', d.documento_id, doc.anno AS documento_anno, doc.numero AS documento_numero' : ''}
-       FROM tesseramento t${conDocumento ? `
+    `SELECT t.*, ${statoSql('t.scadenza')} AS stato,
+            d.documento_id, doc.anno AS documento_anno, doc.numero AS documento_numero,
+            (ROW_NUMBER() OVER (ORDER BY t.scadenza DESC, t.created_at DESC) = 1
+               AND d.id IS NULL
+               AND NOT EXISTS (SELECT 1 FROM anno_chiuso c
+                                WHERE c.anno = CAST(EXTRACT(YEAR FROM t.data_rinnovo) AS INTEGER))
+            ) AS modificabile
+       FROM tesseramento t
        LEFT JOIN documento_emesso_voce d ON d.tipo = 'tesseramento' AND d.riferimento_id = t.id
-       LEFT JOIN documento doc ON doc.id = d.documento_id` : ''}
+       LEFT JOIN documento doc ON doc.id = d.documento_id
       WHERE t.socio_id = :socioId
       ORDER BY t.scadenza DESC, t.created_at DESC`,
     { socioId, preavviso: GIORNI_PREAVVISO }
   );
-  return result.rows as unknown as Tesseramento[];
+  return result.rows.map(row => {
+    if (conDocumento) return row as unknown as Tesseramento;
+    const { documento_id: _d, documento_anno: _a, documento_numero: _n, ...riga } = row as Record<string, unknown>;
+    return riga as unknown as Tesseramento;
+  });
 }
 
 /**
@@ -309,13 +357,182 @@ export async function rinnovaTesseramento(input: RinnovoInput): Promise<Tesseram
     }
     await verificaNumeroLibero(q, numero, input.socio_id);
 
+    // Come un incontro (spec 025): con un voucher la quota si scala da lì,
+    // anche sotto zero; la conferma la chiede l'interfaccia. La scelta si
+    // fissa qui, una volta, in dal_voucher.
+    const voucher = await getVoucherBySocioId(input.socio_id, q);
     const result = await q(
-      `INSERT INTO tesseramento (socio_id, data_rinnovo, scadenza, importo, numero_tessera)
-       VALUES (:socioId, COALESCE(CAST(:dataRinnovo AS DATE), CURRENT_DATE), CAST(:scadenza AS DATE), :importo, :numero)
+      `INSERT INTO tesseramento (socio_id, data_rinnovo, scadenza, importo, numero_tessera, dal_voucher)
+       VALUES (:socioId, COALESCE(CAST(:dataRinnovo AS DATE), CURRENT_DATE), CAST(:scadenza AS DATE), :importo, :numero, :dalVoucher)
        RETURNING *`,
-      { socioId: input.socio_id, dataRinnovo: input.data_rinnovo ?? null, scadenza: input.scadenza, importo, numero }
+      {
+        socioId: input.socio_id, dataRinnovo: input.data_rinnovo ?? null, scadenza: input.scadenza,
+        importo, numero, dalVoucher: voucher !== null,
+      }
     );
-    return result.rows[0] as unknown as Tesseramento;
+    const tesseramento = result.rows[0] as unknown as Tesseramento;
+
+    let movimentoId: string | null = null;
+    // Quota 0: nessun addebito (un addebito ha un importo negativo), e il
+    // rinnovo resta comunque fuori dalle voci grazie a dal_voucher.
+    if (voucher && importo > 0) {
+      const movimento = await createMovimento(voucher.id, {
+        importo: -importo,
+        descrizione: descrizioneAddebito(numero, tesseramento.scadenza),
+        tesseramento_id: tesseramento.id,
+        tipo: 'addebito',
+        data_movimento: tesseramento.data_rinnovo,
+      }, q);
+      movimentoId = movimento.id;
+    }
+    return { ...tesseramento, movimento_id: movimentoId };
+  });
+}
+
+/**
+ * Descrizione dell'addebito di un rinnovo: "Tesseramento n. 1234 fino al
+ * 31/08/2027". Unico punto in cui si compone, per il rinnovo e per la sua
+ * modifica, come descrizioneAddebito degli incontri. La scadenza arriva come
+ * "YYYY-MM-DD" (le DATE escono come stringhe, vedi db/client.ts).
+ */
+function descrizioneAddebito(numero: string, scadenza: string): string {
+  const [anno, mese, giorno] = scadenza.slice(0, 10).split('-');
+  return `Tesseramento n. ${numero} fino al ${giorno}/${mese}/${anno}`;
+}
+
+/**
+ * Il rinnovo, se l'admin può ancora cambiarlo (spec 025, R8): il più recente
+ * del socio, in un anno aperto, non in una ricevuta emessa. Altrimenti 409 con
+ * il motivo. Da chiamare dentro la transazione della scrittura: blocca la riga
+ * del socio, come il rinnovo, perché un rinnovo che arrivasse insieme
+ * cambierebbe quale sia il più recente.
+ */
+async function rinnovoModificabile(q: QueryFn, id: string, dateNuove: unknown[] = []): Promise<Tesseramento> {
+  const trovato = await q(`SELECT * FROM tesseramento WHERE id = :id`, { id });
+  if (trovato.rows.length === 0) throw new NotFoundError('Tesseramento non trovato');
+  const attuale = trovato.rows[0] as unknown as Tesseramento;
+
+  await q(`SELECT id FROM socio WHERE id = :socioId FOR UPDATE`, { socioId: attuale.socio_id });
+  // Prima degli altri controlli, come per gli incontri: in un anno chiuso non
+  // si tocca niente, e il motivo da dire è quello.
+  await anniAperti([attuale.data_rinnovo, ...dateNuove], q);
+
+  const ultimo = await q(
+    `SELECT id FROM tesseramento WHERE socio_id = :socioId
+      ORDER BY scadenza DESC, created_at DESC LIMIT 1`,
+    { socioId: attuale.socio_id }
+  );
+  if (ultimo.rows[0]?.id !== id) {
+    throw new ConflictError('Si può cambiare solo il rinnovo più recente del socio');
+  }
+  if (await voceGiaEmessa('tesseramento', id, q)) {
+    throw new ConflictError('Per questo rinnovo è già stata emessa una ricevuta: non si può più cambiare');
+  }
+  return attuale;
+}
+
+/**
+ * Corregge data, scadenza, quota (e numero) del rinnovo più recente (spec
+ * 025, R8–R10). Se la quota era stata scalata dal voucher, l'addebito segue
+ * nella stessa transazione, e con lui il saldo: importo, data e descrizione;
+ * quota portata a 0 → l'addebito sparisce, da 0 a un importo → nasce.
+ */
+export async function modificaTesseramento(id: string, input: ModificaTesseramentoInput): Promise<Tesseramento> {
+  if (input.data_rinnovo !== undefined && !dataValida(input.data_rinnovo)) {
+    throw new BadRequestError('data_rinnovo deve essere nel formato YYYY-MM-DD');
+  }
+  if (input.scadenza !== undefined && !dataValida(input.scadenza)) {
+    throw new BadRequestError('scadenza deve essere nel formato YYYY-MM-DD');
+  }
+  let importo: number | undefined;
+  if (input.importo !== undefined) {
+    importo = input.importo === null || input.importo === '' ? NaN : Number(input.importo);
+    if (!Number.isFinite(importo) || importo < 0) throw new BadRequestError('importo deve essere >= 0');
+  }
+  const numero = input.numero_tessera !== undefined ? numeroTessera(input.numero_tessera) : undefined;
+
+  return withTransaction(async (q) => {
+    const attuale = await rinnovoModificabile(q, id, [input.data_rinnovo]);
+
+    const dataRinnovo = (input.data_rinnovo as string | undefined) ?? attuale.data_rinnovo;
+    const scadenza = (input.scadenza as string | undefined) ?? attuale.scadenza;
+    // Le stesse regole del rinnovo, contro il rinnovo precedente e non contro
+    // se stesso.
+    const verifica = await q(
+      `SELECT CAST(:scadenza AS DATE) > CAST(:dataRinnovo AS DATE) AS dopo_rinnovo,
+              CAST(:scadenza AS DATE) > COALESCE(MAX(scadenza), CAST(:scadenza AS DATE) - 1) AS dopo_precedente,
+              to_char(MAX(scadenza), 'DD/MM/YYYY') AS precedente
+         FROM tesseramento WHERE socio_id = :socioId AND id <> :id`,
+      { scadenza, dataRinnovo, socioId: attuale.socio_id, id }
+    );
+    const { dopo_rinnovo, dopo_precedente, precedente } = verifica.rows[0];
+    if (!dopo_rinnovo) throw new BadRequestError('La scadenza deve essere successiva alla data del rinnovo');
+    if (!dopo_precedente) {
+      throw new BadRequestError(`La scadenza deve essere successiva a quella del rinnovo precedente (${precedente})`);
+    }
+    if (numero !== undefined) await verificaNumeroLibero(q, numero, attuale.socio_id);
+
+    const result = await q(
+      `UPDATE tesseramento
+          SET data_rinnovo = CAST(:dataRinnovo AS DATE), scadenza = CAST(:scadenza AS DATE),
+              importo = :importo, numero_tessera = :numero
+        WHERE id = :id
+        RETURNING *`,
+      {
+        id, dataRinnovo, scadenza,
+        importo: importo ?? attuale.importo,
+        numero: numero ?? attuale.numero_tessera,
+      }
+    );
+    const aggiornato = result.rows[0] as unknown as Tesseramento;
+
+    if (aggiornato.dal_voucher) await allineaAddebito(q, aggiornato);
+    return aggiornato;
+  });
+}
+
+/**
+ * Porta l'addebito di un rinnovo dal voucher allo stato del rinnovo. Il
+ * movimento non ha una modifica propria: si riscrive da qui, come quello di
+ * un incontro da incontri.service.
+ */
+async function allineaAddebito(q: QueryFn, t: Tesseramento): Promise<void> {
+  const movimento = await getMovimentoByTesseramentoId(t.id, q);
+  const importo = Number(t.importo);
+  const descrizione = descrizioneAddebito(t.numero_tessera ?? '', t.scadenza);
+
+  if (importo === 0) {
+    if (movimento) await q(`DELETE FROM movimento_voucher WHERE id = :id`, { id: movimento.id });
+    return;
+  }
+  if (movimento) {
+    await q(
+      `UPDATE movimento_voucher
+          SET importo = :importo, data_movimento = CAST(:data AS DATE), descrizione = :descrizione
+        WHERE id = :id`,
+      { id: movimento.id, importo: -importo, data: t.data_rinnovo, descrizione }
+    );
+    return;
+  }
+  // Da 0 a un importo: l'addebito nasce ora, sul voucher che il socio ha. Un
+  // voucher non si elimina, quindi c'è: il controllo resta per prudenza.
+  const voucher = await getVoucherBySocioId(t.socio_id, q);
+  if (voucher) {
+    await createMovimento(voucher.id, {
+      importo: -importo, descrizione, tesseramento_id: t.id, tipo: 'addebito', data_movimento: t.data_rinnovo,
+    }, q);
+  }
+}
+
+/**
+ * Elimina il rinnovo più recente, alle condizioni della modifica (spec 025,
+ * R12). L'addebito sul voucher se ne va nella stessa DELETE (ON DELETE
+ * CASCADE su movimento_voucher.tesseramento_id), e il saldo torna com'era.
+ */
+export async function eliminaTesseramento(id: string): Promise<void> {
+  return withTransaction(async (q) => {
+    await rinnovoModificabile(q, id);
+    await q(`DELETE FROM tesseramento WHERE id = :id`, { id });
   });
 }
 
@@ -323,7 +540,8 @@ export async function rinnovaTesseramento(input: RinnovoInput): Promise<Tesseram
  * Corregge o aggiunge il numero di tessera, e solo sul tesseramento in corso:
  * il più recente del socio, con la scadenza non ancora passata. I tesseramenti
  * chiusi sono storia, e un socio scaduto prende il numero nuovo rinnovando.
- * Date e quota non si toccano: possono essere già finite in una ricevuta.
+ * Date e quota non si toccano da qui: per quelle c'è modificaTesseramento,
+ * sul solo rinnovo più recente e senza ricevuta (spec 025).
  */
 export async function correggiNumeroTessera(id: string, valore: unknown): Promise<Tesseramento> {
   const numero = numeroTessera(valore);
@@ -357,6 +575,9 @@ export async function correggiNumeroTessera(id: string, valore: unknown): Promis
       `UPDATE tesseramento SET numero_tessera = :numero WHERE id = :id RETURNING *`,
       { numero, id }
     );
-    return result.rows[0] as unknown as Tesseramento;
+    const aggiornato = result.rows[0] as unknown as Tesseramento;
+    // Il numero è nella descrizione dell'addebito (spec 025, R7).
+    if (aggiornato.dal_voucher) await allineaAddebito(q, aggiornato);
+    return aggiornato;
   });
 }

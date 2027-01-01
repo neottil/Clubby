@@ -98,8 +98,8 @@ export default function VouchersPage() {
   const [showVoucherForm, setShowVoucherForm]     = useState(false);
   const [voucherForm, setVoucherForm]             = useState(formVoucherVuoto);
 
-  // Ricarica: solo l'importo. Gli addebiti nascono dagli incontri e non si
-  // inseriscono a mano (il backend li rifiuta).
+  // Ricarica: solo l'importo. Gli addebiti nascono dagli incontri e dai
+  // rinnovi (spec 025) e non si inseriscono a mano (il backend li rifiuta).
   const [importoRicarica, setImportoRicarica] = useState('');
   // Proposta a oggi, modificabile per registrare una ricarica pagata in un
   // altro giorno: è la data con cui compare in movimenti e in Ricevute.
@@ -448,7 +448,7 @@ export default function VouchersPage() {
       </div>
       <p style={styles.hint}>
         Credito acquistato dal socio: aumenta il saldo{inRicevute && ' e compare in Ricevute'}. Gli addebiti
-        nascono dagli incontri registrati e non si inseriscono qui.
+        nascono dagli incontri registrati{config.moduli.tesseramento && ' e dai rinnovi del tesseramento'} e non si inseriscono qui.
         {config.modalitaRicarica !== 'free' && inRicevute &&
           ' In Ricevute compare l\'importo pagato, non il valore accreditato.'}
       </p>
@@ -587,7 +587,9 @@ export default function VouchersPage() {
                   )}
                 </td>
                 <td style={{ ...styles.td, ...cellPad.td }}>{m.descrizione ?? '—'}</td>
-                {/* Movimento manuale: nessun incontro da aprire, cella vuota */}
+                {/* Ricarica o addebito di un rinnovo (spec 025, R17): nessun
+                    incontro da aprire, cella vuota. La descrizione dice già
+                    numero di tessera e scadenza. */}
                 <td style={{ ...styles.td, ...cellPad.td }}>
                   {m.incontro_id && (
                     <BottoneIcona icona={Eye} etichetta='Dettaglio incontro' onClick={() => openIncontroDetail(m.incontro_id!)} />

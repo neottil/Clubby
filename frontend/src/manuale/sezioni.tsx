@@ -16,7 +16,7 @@ import type { ModalitaRicarica, Moduli } from '../config';
 import ModalitaRicariche from './ModalitaRicariche';
 import {
   CalendarX, Check, ChevronsDown, Eye, HandCoins, History, IdCard, KeyRound, Link, List, Lock,
-  LockOpen, LogOut, MailCheck, MailWarning, Pencil, Plus, Send, Trash2, Unlink, X,
+  LockOpen, LogOut, MailCheck, MailWarning, Pencil, Plus, Send, SquarePen, Trash2, Unlink, X,
 } from 'lucide-react';
 import Pulsante from './Pulsante';
 import { config } from '../config';
@@ -181,12 +181,12 @@ export const SEZIONI: Sezione[] = [
         <p>
           Il pulsante <Pulsante icona={List} nome='Movimenti' /> apre l'elenco di tutto ciò che è entrato e uscito: le{' '}
           <strong>ricariche</strong> (il credito acquistato, in positivo) e gli <strong>addebiti</strong>{' '}
-          (gli incontri pagati con il voucher, in negativo). Da un addebito, con <Pulsante icona={Eye} nome='Dettaglio incontro' />, si apre il dettaglio
+          (gli incontri pagati con il voucher{c.moduli.tesseramento && ' e le quote del tesseramento'}, in negativo). Da un addebito di un incontro, con <Pulsante icona={Eye} nome='Dettaglio incontro' />, si apre il dettaglio
           dell'incontro che lo ha generato. Se il club riconosce un credito in più sulle ricariche, sotto
           il credito ricevuto è indicato l'importo che hai pagato.
         </p>
         <p>
-          Se leggi <strong>Non hai un voucher attivo</strong>, paghi gli incontri a parte: chiedi al club
+          Se leggi <strong>Non hai un voucher attivo</strong>, paghi gli incontri{c.moduli.tesseramento && ' e la tessera'} a parte: chiedi al club
           se vuoi attivarne uno.
         </p>
         {c.moduli.tesseramento && (
@@ -230,12 +230,19 @@ export const SEZIONI: Sezione[] = [
     titolo: 'Il tuo tesseramento',
     gruppo: 'I tuoi dati',
     visibile: c => c.moduli.tesseramento && haScheda(c) && !c.admin,
-    contenuto: () => (
-      <p>
-        La pagina <strong>Tesseramenti</strong> ti dice quando scade il tuo tesseramento al club e mostra
-        lo storico dei rinnovi, con la data, la nuova scadenza, il numero della tessera e la quota pagata. I rinnovi li registra
-        l'associazione: se la data non torna, chiedi a un amministratore.
-      </p>
+    contenuto: c => (
+      <>
+        <p>
+          La pagina <strong>Tesseramenti</strong> ti dice quando scade il tuo tesseramento al club e mostra
+          lo storico dei rinnovi, con la data, la nuova scadenza, il numero della tessera e la quota pagata. I rinnovi li registra
+          l'associazione: se la data non torna, chiedi a un amministratore.
+        </p>
+        <p>
+          Se hai un voucher, la quota si scala dal tuo credito come un incontro, e la trovi fra i{' '}
+          <strong>Movimenti</strong> del voucher. Senza voucher la paghi a parte
+          {c.moduli.ricevute && <>, e la ricevuta la comprende insieme agli incontri; nello storico, al posto della ricevuta, i rinnovi pagati con il voucher dicono <strong>Dal voucher</strong></>}.
+        </p>
+      </>
     ),
   },
   {
@@ -619,7 +626,7 @@ export const SEZIONI: Sezione[] = [
     titolo: 'Tesseramenti',
     gruppo: 'Amministrazione',
     visibile: c => c.admin && c.moduli.tesseramento,
-    contenuto: () => (
+    contenuto: c => (
       <>
         <p>
           In <strong>Tesseramenti</strong> trovi la scadenza di ogni socio, con lo stato (attivo, in scadenza,
@@ -631,15 +638,29 @@ export const SEZIONI: Sezione[] = [
           precedente.
         </p>
         <p>
+          La quota si paga come un incontro. Se il socio ha un voucher si scala da lì, e la finestra lo dice
+          sotto la quota, con il saldo prima e dopo; se il saldo andrebbe sotto zero, prima di salvare compare
+          la conferma <strong>Voucher in negativo</strong>, come per gli incontri. Se il socio non ha un voucher, la
+          quota {c.moduli.ricevute ? <>va fra le voci da registrare in <strong>Ricevute</strong>, e si mette nella stessa ricevuta degli incontri</> : 'si incassa a parte'}.
+          Un voucher attivato dopo il rinnovo non cambia niente: quella quota resta pagata a parte.
+        </p>
+        <p>
           Un numero di tessera appartiene a un solo socio: lo stesso socio può tenerlo da un rinnovo
           all'altro, ma non si può assegnarlo a un altro.
         </p>
         <p>
           <Pulsante icona={History} nome='Storico' /> mostra i rinnovi passati. Sul tesseramento in corso — l'ultimo, se non è
           scaduto — <Pulsante icona={Pencil} nome='Correggi' /> (o <Pulsante icona={Plus} nome='Aggiungi' />, se manca) cambia il numero di
-          tessera; date e quota non si modificano. I tesseramenti chiusi restano come sono: un socio scaduto
+          tessera. I tesseramenti chiusi restano come sono: un socio scaduto
           prende il numero nuovo rinnovando. Anche un rinnovo di un anno chiuso non si corregge più: il
           numero di tessera di quell'anno resta quello.
+        </p>
+        <p>
+          Sull'ultimo rinnovo del socio, se il suo anno è aperto e non è in una ricevuta emessa, lo Storico mostra
+          anche <Pulsante icona={SquarePen} nome='Modifica il rinnovo' />, che riapre la finestra del rinnovo per
+          correggere data, scadenza, quota e numero, e <Pulsante icona={Trash2} nome='Elimina il rinnovo' />. Se la quota
+          era stata scalata dal voucher, il saldo segue: cambia con la quota nuova, e con l'eliminazione la
+          quota torna sul voucher. Negli altri casi i due pulsanti non compaiono.
         </p>
       </>
     ),
@@ -652,9 +673,9 @@ export const SEZIONI: Sezione[] = [
     contenuto: c => (
       <>
         <p>
-          La pagina <strong>Ricevute</strong> raccoglie ciò che il club incassa: le ricariche dei voucher,
-          {c.moduli.tesseramento && ' le quote di tesseramento,'} e gli incontri pagati a parte da chi non ha
-          un voucher. Gli addebiti sul voucher non ci sono, perché li paga già la ricarica.
+          La pagina <strong>Ricevute</strong> raccoglie ciò che il club incassa: le ricariche dei voucher
+          e, da chi non ha un voucher, gli incontri{c.moduli.tesseramento && ' e le quote di tesseramento'} pagati a parte.
+          Gli addebiti sul voucher non ci sono, perché li paga già la ricarica.
         </p>
         <p>
           Prima di tutto va scritta l'<strong>intestazione</strong> delle ricevute, nella card{' '}

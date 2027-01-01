@@ -1151,6 +1151,12 @@ paths:
         deve seguire la data del rinnovo e l'eventuale scadenza precedente. Senza
         `importo` si usa la quota delle impostazioni. `numero_tessera` è obbligatorio
         e appartiene a un solo socio: già usato da un altro → 409.
+
+        Come un incontro (spec 025): se il socio ha un voucher la quota si scala da lì,
+        con un addebito collegato al rinnovo (`movimento_id` in risposta), anche sotto
+        zero, e il rinnovo ha `dal_voucher: true` e non è una voce da registrare. Quota 0
+        con voucher: nessun addebito. Senza voucher `dal_voucher: false` e il rinnovo è
+        una voce in `/api/documenti/voci`.
       requestBody:
         required: true
         content:
@@ -1194,24 +1200,41 @@ paths:
           format: uuid
     patch:
       tags: [Tesseramenti]
-      summary: Corregge il numero di tessera
+      summary: Corregge un rinnovo
       description: |
-        Modifica parziale (`PATCH`): cambia solo il numero, non sostituisce il tesseramento.
-        Solo admin, e solo sul **tesseramento in corso** del socio: il più recente, con
-        la scadenza non ancora passata. Su un tesseramento superato da un rinnovo o
-        scaduto → 409. Date e quota non si modificano. Stesse regole del rinnovo sul
-        numero: obbligatorio, al massimo 30 caratteri, di un solo socio.
+        Modifica parziale (`PATCH`), solo admin. Due casi:
+
+        - **solo `numero_tessera`**: si corregge sul **tesseramento in corso** del socio,
+          il più recente con la scadenza non ancora passata (spec 007). Su un tesseramento
+          superato da un rinnovo o scaduto → 409.
+        - **con `data_rinnovo`, `scadenza` o `importo`** (e il numero, se serve): solo sul
+          **rinnovo più recente** del socio, se l'anno della data attuale e di quella nuova
+          è aperto e se il rinnovo non è in una ricevuta emessa, altrimenti 409 (spec 025).
+          La scadenza deve seguire la data del rinnovo e la scadenza del rinnovo
+          precedente (400). Se la quota era stata scalata dal voucher, l'addebito segue:
+          importo, data e descrizione, quindi il saldo; quota a 0 → l'addebito si elimina,
+          da 0 a un importo → si crea.
+
+        Stesse regole del rinnovo sul numero: obbligatorio, al massimo 30 caratteri, di
+        un solo socio.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [numero_tessera]
               properties:
                 numero_tessera:
                   type: string
                   maxLength: 30
+                data_rinnovo:
+                  type: string
+                  format: date
+                scadenza:
+                  type: string
+                  format: date
+                importo:
+                  $ref: '#/components/schemas/Importo'
       responses:
         '200':
           description: Tesseramento aggiornato
@@ -1228,7 +1251,31 @@ paths:
         '404':
           $ref: '#/components/responses/NonTrovato'
         '409':
-          description: Numero di tessera già in uso, oppure rinnovo datato in un anno chiuso (spec 015)
+          description: |
+            Numero di tessera già in uso, rinnovo datato in un anno chiuso (spec 015),
+            non il più recente del socio o già in una ricevuta emessa (spec 025)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errore'
+    delete:
+      tags: [Tesseramenti]
+      summary: Elimina l'ultimo rinnovo
+      description: |
+        Solo admin (spec 025). Alle stesse condizioni della modifica di date e quota: il
+        rinnovo più recente del socio, in un anno aperto, non in una ricevuta emessa.
+        L'addebito sul voucher, se c'è, si elimina insieme e il saldo torna com'era.
+      responses:
+        '204':
+          description: Rinnovo eliminato
+        '401':
+          $ref: '#/components/responses/NonAutenticato'
+        '403':
+          $ref: '#/components/responses/AccessoNegato'
+        '404':
+          $ref: '#/components/responses/NonTrovato'
+        '409':
+          description: Non il più recente del socio, in un anno chiuso o già in una ricevuta emessa
           content:
             application/json:
               schema:
@@ -1250,7 +1297,8 @@ paths:
         Il confronto è con la scheda socio collegata all'account, non con il parametro:
         chiedere l'id di un altro risponde 403. In ordine di scadenza, dalla più recente.
         Ogni riga porta il proprio `stato`: quello della prima è lo stato del socio,
-        `mai` se l'elenco è vuoto.
+        `mai` se l'elenco è vuoto. `dal_voucher` dice se la quota è stata scalata dal
+        voucher, `modificabile` se l'admin può modificare o eliminare la riga (spec 025).
       responses:
         '200':
           description: Rinnovi
@@ -1274,7 +1322,8 @@ paths:
       summary: Voci ancora da documentare
       description: |
         Solo admin. Tre fonti: ricariche dei voucher, quote dei tesseramenti e incontri
-        non coperti da un voucher. Addebiti e saldi iniziali dei voucher sono esclusi.
+        non coperti da un voucher. Addebiti e saldi iniziali dei voucher sono esclusi,
+        e con loro i rinnovi pagati dal voucher (`dal_voucher`, spec 025).
 
         Prima i tesseramenti, poi tutto il resto dalla data più recente.
         `totale_importo` somma l'intero risultato filtrato.
@@ -3025,6 +3074,10 @@ components:
           type: [string, 'null']
           format: uuid
           description: Incontro che ha generato l'addebito
+        tesseramento_id:
+          type: [string, 'null']
+          format: uuid
+          description: Rinnovo del tesseramento che ha generato l'addebito (spec 025)
         tipo:
           type: string
           enum: [ricarica, addebito]
@@ -3143,6 +3196,20 @@ components:
         stato:
           $ref: '#/components/schemas/StatoTesseramento'
           description: Solo nello storico di un socio; calcolato con la stessa regola della situazione
+        dal_voucher:
+          type: boolean
+          description: |
+            Quota scalata dal voucher (spec 025), fissato al rinnovo: niente ricevuta per
+            questa riga, perché l'ha già avuta la ricarica.
+        modificabile:
+          type: boolean
+          description: |
+            Solo nello storico: il rinnovo più recente del socio, in un anno aperto e non in
+            una ricevuta emessa, che l'admin può quindi modificare o eliminare (spec 025).
+        movimento_id:
+          type: [string, 'null']
+          format: uuid
+          description: Solo nella risposta del rinnovo, l'addebito creato sul voucher
         created_at:
           type: string
           format: date-time

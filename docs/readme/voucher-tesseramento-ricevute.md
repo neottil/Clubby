@@ -20,8 +20,16 @@ Un socio paga l'associazione in tre modi, tenuti distinti:
   card in cima, con i suoi movimenti. Sotto, in tabella, i voucher degli altri soci: l'admin li gestisce
   tutti, un istruttore ne vede i saldi ma non i movimenti, un socio non ha la tabella.
 - **Tesseramento**: ogni rinnovo registra una scadenza e la quota pagata, proposta dal valore
-  configurato nella pagina Impostazioni. La quota non passa dal voucher, si paga a parte. La nuova scadenza
+  configurato nella pagina Impostazioni e modificabile. La quota si paga come un incontro (spec 025):
+  se il socio ha un voucher si scala da lì, con un addebito fra i movimenti che dice numero di tessera
+  e scadenza, anche sotto zero dopo la stessa conferma degli incontri, e non va in Ricevute; senza
+  voucher si paga a parte ed è una voce da registrare, che va nella stessa ricevuta degli incontri.
+  Quale dei due lo decide il rinnovo, una volta: un voucher attivato dopo non sposta la quota, e i
+  rinnovi registrati prima della spec 025 restano pagati a parte. La nuova scadenza
   deve seguire sia la data del rinnovo sia la scadenza precedente, e i rinnovi restano nello storico.
+  L'ultimo rinnovo di un socio si modifica (data, scadenza, quota, numero) o si elimina finché il suo
+  anno è aperto e non è in una ricevuta emessa; se la quota era sul voucher, l'addebito e il saldo
+  seguono.
   Il socio vede la propria scadenza e i propri rinnovi nella pagina Tesseramenti; l'admin li vede
   per tutti, e solo lui rinnova. Il primo tesseramento è un rinnovo come gli altri: per chi non è mai
   stato tesserato il pulsante si chiama Tessera.
@@ -34,8 +42,8 @@ Un socio paga l'associazione in tre modi, tenuti distinti:
   voucher, con lo stato del tesseramento come lo vede l'admin.
 - **Incontri non coperti da voucher**: chi non ha un voucher paga l'incontro a parte.
 
-La pagina **Ricevute** (solo admin) somma esattamente queste tre cose: ricariche, quote e incontri
-senza voucher, filtrabili per socio e per periodo. Restano fuori gli addebiti sul voucher — già
+La pagina **Ricevute** (solo admin) somma esattamente queste tre cose: ricariche, e quote e incontri
+di chi non ha un voucher, filtrabili per socio e per periodo. Restano fuori gli addebiti sul voucher — già
 coperti dalla ricarica che li paga, contarli di nuovo raddoppierebbe l'importo — e il saldo
 importato, che non è un incasso.
 

@@ -269,11 +269,13 @@ export interface VoucherInput {
   saldo_iniziale?: number;
 }
 
-/** Movimento di un voucher: una ricarica o l'addebito di un incontro. */
+/** Movimento di un voucher: una ricarica, o l'addebito di un incontro o di un rinnovo. */
 export interface Movimento {
   id: string;
   voucher_id: string;
   incontro_id: string | null;
+  /** Il rinnovo che ha generato l'addebito (spec 025); null altrimenti. */
+  tesseramento_id: string | null;
   tipo: 'ricarica' | 'addebito';
   data_movimento: string;
   /** Valore sul voucher: è questo che muove il saldo. */
@@ -630,6 +632,13 @@ export interface Tesseramento {
   numero_tessera: string | null;
   /** Stato della riga, calcolato dal backend: quello della prima è lo stato del socio. */
   stato: StatoTesseramento;
+  /** Quota scalata dal voucher (spec 025): niente ricevuta per questa riga. */
+  dal_voucher: boolean;
+  /**
+   * Se l'admin può modificarla o eliminarla: il rinnovo più recente, in un anno
+   * aperto, senza ricevuta emessa. Lo calcola il backend (spec 025, R8).
+   */
+  modificabile?: boolean;
   created_at: string;
   /**
    * La ricevuta che comprende questa riga, quando ce n'è una.
@@ -954,6 +963,11 @@ export function createApiClient(token: string | null) {
     /** Solo sul tesseramento in corso del socio. */
     correggiNumeroTessera: (id: string, numero_tessera: string) =>
       request<Tesseramento>(`/api/tesseramenti/rinnovi/${id}`, { method: 'PATCH', body: JSON.stringify({ numero_tessera }) }, token),
+    /** Solo sul rinnovo più recente, con l'anno aperto e senza ricevuta (spec 025). */
+    modificaTesseramento: (id: string, body: { data_rinnovo: string; scadenza: string; importo: number; numero_tessera: string }) =>
+      request<Tesseramento>(`/api/tesseramenti/rinnovi/${id}`, { method: 'PATCH', body: JSON.stringify(body) }, token),
+    eliminaTesseramento: (id: string) =>
+      request<void>(`/api/tesseramenti/rinnovi/${id}`, { method: 'DELETE' }, token),
 
     // Anni (spec 015). L'elenco a ogni ruolo, per nascondere i pulsanti di
     // modifica sulle righe degli anni chiusi; verifica e chiusura solo admin.

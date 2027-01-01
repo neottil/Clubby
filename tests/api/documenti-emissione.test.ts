@@ -202,7 +202,10 @@ describe('Documenti: emissione delle ricevute', () => {
   });
 
   it('funziona anche su un tipo diverso (tesseramento)', async () => {
-    const socio = (await creaSocio(admin, 'socio2', { ricarica: 40 })).id;
+    // Senza voucher: con un voucher la quota si scala da lì e non è una voce
+    // (spec 025). L'incontro è l'altra voce dello stesso socio.
+    const socio = (await creaSocio(admin, 'socio2')).id;
+    await incontroSenzaVoucher(socio, 20);
     const rinnovo = await api(admin, 'POST', '/api/tesseramenti', {
       socio_id: socio,
       scadenza: giorniFa(-365),
@@ -220,9 +223,9 @@ describe('Documenti: emissione delle ricevute', () => {
     assert.equal(r.status, 201, JSON.stringify(r.body));
     assert.equal(Number(r.body.importo), 25);
 
-    // Resta solo la ricarica: il bersaglio della coppia (tipo, id) era giusto.
+    // Resta solo l'incontro: il bersaglio della coppia (tipo, id) era giusto.
     const restano = await voci(`socio_id=${socio}&limit=50`);
-    assert.deepEqual(restano.map(v => v.tipo), ['ricarica']);
+    assert.deepEqual(restano.map(v => v.tipo), ['incontro']);
   });
 
   it('un incontro documentato non si elimina né si modifica', async () => {
